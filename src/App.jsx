@@ -39,6 +39,7 @@ export default function App() {
 
   useEffect(() => {
     document.title = `${config.name} — Guest Portal & Room Service`;
+    document.documentElement.dataset.theme = config.theme || "hotel";
     saveStored(STORAGE_KEYS.config, config);
   }, [config]);
 
@@ -55,7 +56,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Live sync between Guest Tab and Owner Tab on the same browser
+  // Cross-tab live sync (Guest tab <-> Owner tab)
   useEffect(() => {
     function onStorage(e) {
       if (e.key === STORAGE_KEYS.config) setConfig(loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG));
@@ -98,7 +99,7 @@ export default function App() {
     const sample = {
       id: "ORD-" + Math.floor(1000 + Math.random() * 9000),
       room: "104",
-      customerName: "Demo Guest",
+      customerName: "Grace Wanjiku",
       phone: "0712345678",
       items: [
         { name: "Full Kenyan Breakfast", qty: 1, price: 650 },
@@ -135,39 +136,43 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar no-print">
         <div className="brand">
-          <span className="brand-flame">🍽️</span>
+          <div className="brand-mark">{config.name.slice(0, 3).toUpperCase()}</div>
           <div>
             <h1>{config.name}</h1>
             <p>{config.tagline}</p>
           </div>
         </div>
 
-        <div className="btn-group">
+        <div className="topbar-actions">
           {!adminView && (
             <label className="room-picker">
               <span>Room</span>
               <select value={room} onChange={(e) => setRoom(e.target.value)}>
                 {!roomNumbers.includes(room) && <option value={room}>{room}</option>}
                 {roomNumbers.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
                 ))}
               </select>
             </label>
           )}
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn btn-topbar"
             onClick={() => {
               window.location.hash = adminView ? "" : "#/admin";
             }}
           >
-            {adminView ? "← Guest View" : `🔐 Owner ${pendingCount > 0 ? `(${pendingCount})` : ""}`}
+            {adminView
+              ? "← Guest View"
+              : `Owner Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
           </button>
         </div>
       </header>
 
       {adminView ? (
-        <main className="content" style={{ marginTop: 14 }}>
+        <main className="content" style={{ marginTop: 16 }}>
           <OwnerDashboard
             config={config}
             menu={menu}
@@ -189,9 +194,15 @@ export default function App() {
               setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
             }
             onToggleMenuStock={(id) =>
-              setMenu((prev) => prev.map((m) => (m.id === id ? { ...m, available: !m.available } : m)))
+              setMenu((prev) =>
+                prev.map((m) => (m.id === id ? { ...m, available: !m.available } : m))
+              )
             }
             onAddMenuItem={(item) => setMenu((prev) => [item, ...prev])}
+            onUpdateMenuPrice={(id, price) =>
+              setMenu((prev) => prev.map((m) => (m.id === id ? { ...m, price } : m)))
+            }
+            onDeleteMenuItem={(id) => setMenu((prev) => prev.filter((m) => m.id !== id))}
             onUpdateRoomStatus={(id, status) =>
               setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
             }
@@ -203,16 +214,16 @@ export default function App() {
         <>
           <nav className="tabs no-print">
             <button type="button" className={tab === "menu" ? "tab active" : "tab"} onClick={() => setTab("menu")}>
-              🍽️ Menu
+              Menu
             </button>
             <button type="button" className={tab === "rooms" ? "tab active" : "tab"} onClick={() => setTab("rooms")}>
-              🛏️ Rooms
+              Rooms
             </button>
             <button type="button" className={tab === "wifi" ? "tab active" : "tab"} onClick={() => setTab("wifi")}>
-              📶 Wi-Fi
+              Wi-Fi
             </button>
             <button type="button" className={tab === "housekeeping" ? "tab active" : "tab"} onClick={() => setTab("housekeeping")}>
-              🛎️ Service
+              Service
             </button>
           </nav>
 

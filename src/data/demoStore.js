@@ -1,17 +1,18 @@
 export const STORAGE_KEYS = {
-  config: "r123_demo_config_v1",
-  menu: "r123_demo_menu_v1",
-  rooms: "r123_demo_rooms_v1",
-  orders: "r123_demo_orders_v1",
-  bookings: "r123_demo_bookings_v1",
-  requests: "r123_demo_requests_v1",
-  dnd: "r123_demo_dnd_v1",
+  config: "r123_demo_config_v2",
+  menu: "r123_demo_menu_v2",
+  rooms: "r123_demo_rooms_v2",
+  orders: "r123_demo_orders_v2",
+  bookings: "r123_demo_bookings_v2",
+  requests: "r123_demo_requests_v2",
+  dnd: "r123_demo_dnd_v2",
 };
 
 export const DEFAULT_CONFIG = {
   name: "123 Restaurant",
   tagline: "Guest House, Dining & Executive Suites",
   location: "Ruiru / Nairobi, Kenya",
+  theme: "hotel", // "hotel" (White/Navy/Gold) | "lounge" (Charcoal/Terracotta/Gold)
   wifiSsid: "123Restaurant_Guest_WiFi",
   wifiPass: "123Guest2026!",
   wifiSecurity: "WPA",
