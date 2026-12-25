@@ -1,4 +1,4 @@
-﻿let audioCtx = null;
+let audioCtx = null;
 
 export function unlockOrderChime() {
   const Ctx = window.AudioContext || window.webkitAudioContext;

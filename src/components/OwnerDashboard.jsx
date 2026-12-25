@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import QrBox from "./QrBox";
 import { unlockOrderChime } from "../lib/sound";
 

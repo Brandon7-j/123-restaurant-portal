@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { HOUSEKEEPING_OPTIONS } from "../data/demoStore";
 
 export default function HousekeepingTab({

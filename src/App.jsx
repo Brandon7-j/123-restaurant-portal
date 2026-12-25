@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DEFAULT_CONFIG,
   DEFAULT_MENU,

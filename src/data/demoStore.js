@@ -1,4 +1,4 @@
-﻿export const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   config: "r123_demo_config_v1",
   menu: "r123_demo_menu_v1",
   rooms: "r123_demo_rooms_v1",

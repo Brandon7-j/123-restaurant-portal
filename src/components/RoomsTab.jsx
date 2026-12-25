@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 
 export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
   const [selectedRoom, setSelectedRoom] = useState(null);

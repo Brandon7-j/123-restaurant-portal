@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import QrBox from "./QrBox";
 
 export default function WifiTab({ config, room }) {
