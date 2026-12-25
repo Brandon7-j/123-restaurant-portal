@@ -8,13 +8,48 @@ export default function QueuePanel({
   requests,
   actionCount,
   onUpdateOrder,
+  onDeleteOrder,
   onUpdateRequestStatus,
+  onDeleteRequest,
   onSimulateOrder,
   onOpenKot,
   onLogOwnerAction,
   onNotify,
 }) {
   const [queueFilter, setQueueFilter] = useState("active");
+  const [editingOrderId, setEditingOrderId] = useState("");
+  const [orderDraft, setOrderDraft] = useState(null);
+  const [confirmOrderDelId, setConfirmOrderDelId] = useState("");
+
+  function startEditOrder(o) {
+    setEditingOrderId(o.id);
+    setConfirmOrderDelId("");
+    setOrderDraft({
+      room: o.room || "",
+      customerName: o.customerName || "",
+      phone: o.phone || "",
+      paymentMethod: o.paymentMethod || "M-Pesa Till",
+      mpesaCode: o.mpesaCode || "",
+      note: o.note || "",
+    });
+  }
+
+  function saveEditOrder(e) {
+    e.preventDefault();
+    if (!isOwner || !editingOrderId || !orderDraft) return;
+    onUpdateOrder(editingOrderId, {
+      room: orderDraft.room.trim() || "101",
+      customerName: orderDraft.customerName.trim() || "Guest",
+      phone: orderDraft.phone.trim(),
+      paymentMethod: orderDraft.paymentMethod,
+      mpesaCode: orderDraft.mpesaCode.trim().toUpperCase(),
+      note: orderDraft.note.trim(),
+    });
+    onLogOwnerAction("Order Edited", editingOrderId);
+    onNotify(`Updated order ${editingOrderId}`);
+    setEditingOrderId("");
+    setOrderDraft(null);
+  }
 
   const filteredOrders = orders.filter((o) => {
     if (queueFilter === "active") {
@@ -77,6 +112,74 @@ export default function QueuePanel({
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             {filteredOrders.map((o) => {
+              const isEditing = isOwner && editingOrderId === o.id && orderDraft;
+              if (isEditing) {
+                return (
+                  <form
+                    key={o.id}
+                    onSubmit={saveEditOrder}
+                    className="space-y-3 rounded-2xl border-2 border-accent bg-surface-soft p-4"
+                  >
+                    <strong className="text-sm text-ink">Editing Order {o.id}</strong>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <input
+                        value={orderDraft.room}
+                        onChange={(e) => setOrderDraft({ ...orderDraft, room: e.target.value })}
+                        placeholder="Room #"
+                        className="min-h-[38px] rounded-xl border border-line bg-surface px-3 text-xs text-ink"
+                      />
+                      <input
+                        value={orderDraft.customerName}
+                        onChange={(e) =>
+                          setOrderDraft({ ...orderDraft, customerName: e.target.value })
+                        }
+                        placeholder="Guest Name"
+                        className="min-h-[38px] rounded-xl border border-line bg-surface px-3 text-xs text-ink"
+                      />
+                      <input
+                        value={orderDraft.phone}
+                        onChange={(e) => setOrderDraft({ ...orderDraft, phone: e.target.value })}
+                        placeholder="Phone"
+                        className="min-h-[38px] rounded-xl border border-line bg-surface px-3 text-xs text-ink"
+                      />
+                      <input
+                        value={orderDraft.mpesaCode}
+                        maxLength={10}
+                        onChange={(e) =>
+                          setOrderDraft({ ...orderDraft, mpesaCode: e.target.value.toUpperCase() })
+                        }
+                        placeholder="M-Pesa Code"
+                        className="min-h-[38px] rounded-xl border border-line bg-surface px-3 font-mono text-xs uppercase text-ink"
+                      />
+                    </div>
+                    <input
+                      value={orderDraft.note}
+                      onChange={(e) => setOrderDraft({ ...orderDraft, note: e.target.value })}
+                      placeholder="Kitchen note"
+                      className="min-h-[38px] w-full rounded-xl border border-line bg-surface px-3 text-xs text-ink"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingOrderId("");
+                          setOrderDraft(null);
+                        }}
+                        className="min-h-[36px] cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs text-ink"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="min-h-[36px] cursor-pointer rounded-xl bg-mpesa px-4 text-xs font-bold text-white"
+                      >
+                        Save Order
+                      </button>
+                    </div>
+                  </form>
+                );
+              }
+
               const nextStatus =
                 o.orderStatus === "Pending"
                   ? "Preparing"
@@ -161,7 +264,7 @@ export default function QueuePanel({
                               onLogOwnerAction("Order Status", `${o.id} → ${nextStatus}`);
                               onNotify(`${o.id} marked ${nextStatus}`);
                             }}
-                            className="min-h-[40px] flex-1 cursor-pointer rounded-xl bg-accent px-3 text-xs font-bold text-accent-ink transition hover:opacity-90"
+                            className="min-h-[38px] flex-1 cursor-pointer rounded-xl bg-accent px-3 text-xs font-bold text-accent-ink transition hover:opacity-90"
                           >
                             {nextStatus === "Preparing"
                               ? "Accept & Prepare →"
@@ -179,7 +282,7 @@ export default function QueuePanel({
                             onLogOwnerAction("Order Payment", `${o.id} → ${nextPay}`);
                             onNotify(`${o.id} marked ${nextPay}`);
                           }}
-                          className={`min-h-[40px] cursor-pointer rounded-xl px-3 text-xs font-bold transition ${
+                          className={`min-h-[38px] cursor-pointer rounded-xl px-3 text-xs font-bold transition ${
                             o.paymentStatus === "Paid"
                               ? "bg-mpesa text-white"
                               : "border border-line bg-surface text-ink"
@@ -187,6 +290,37 @@ export default function QueuePanel({
                         >
                           {o.paymentStatus === "Paid" ? "Undo Paid" : "Verify Paid"}
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => startEditOrder(o)}
+                          className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs font-bold text-ink"
+                        >
+                          Edit
+                        </button>
+
+                        {confirmOrderDelId === o.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteOrder(o.id);
+                              setConfirmOrderDelId("");
+                              onLogOwnerAction("Order Deleted", o.id);
+                              onNotify(`Deleted ${o.id}`);
+                            }}
+                            className="min-h-[38px] cursor-pointer rounded-xl bg-red-600 px-2.5 text-xs font-bold text-white"
+                          >
+                            Confirm
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmOrderDelId(o.id)}
+                            className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-red-600"
+                          >
+                            Del
+                          </button>
+                        )}
                       </>
                     ) : (
                       <span className="flex-1 text-xs font-semibold text-ink-muted">
@@ -197,7 +331,7 @@ export default function QueuePanel({
                     <button
                       type="button"
                       onClick={() => onOpenKot(o)}
-                      className="min-h-[40px] cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink hover:opacity-85"
+                      className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink hover:opacity-85"
                     >
                       Print KOT
                     </button>
@@ -207,7 +341,7 @@ export default function QueuePanel({
                         href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex min-h-[40px] items-center rounded-xl bg-mpesa px-3 text-xs font-bold text-white no-underline hover:opacity-90"
+                        className="inline-flex min-h-[38px] items-center rounded-xl bg-mpesa px-3 text-xs font-bold text-white no-underline hover:opacity-90"
                       >
                         WhatsApp
                       </a>
@@ -221,9 +355,9 @@ export default function QueuePanel({
       </section>
 
       <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-        <h3 className="text-lg font-bold text-ink">Housekeeping & Guest Requests</h3>
+        <h3 className="text-lg font-bold text-ink">Service & Housekeeping Requests</h3>
         {filteredHk.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-muted">No housekeeping requests in this view.</p>
+          <p className="mt-2 text-sm text-ink-muted">No service requests in this view.</p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             {filteredHk.map((r) => {
@@ -239,34 +373,49 @@ export default function QueuePanel({
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface-soft/60 p-4"
                 >
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-lg bg-brand px-2 py-0.5 text-xs font-bold text-brand-ink">
                         Room {r.room}
                       </span>
                       <strong className="text-sm text-ink">{r.service}</strong>
+                      {Number(r.price || 0) > 0 && (
+                        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent">
+                          KES {Number(r.price).toLocaleString()}
+                        </span>
+                      )}
                     </div>
                     {r.details && <div className="mt-1 text-xs text-ink-muted">{r.details}</div>}
                   </div>
 
                   {isOwner ? (
-                    nextHk ? (
+                    <div className="flex items-center gap-2">
+                      {nextHk ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateRequestStatus(r.id, nextHk);
+                            onLogOwnerAction("Service Request", `Room ${r.room} ${r.service} → ${nextHk}`);
+                            onNotify(`Room ${r.room}: ${nextHk}`);
+                          }}
+                          className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink"
+                        >
+                          {nextHk === "In Progress" ? "Dispatch →" : "Mark Done ✓"}
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-mpesa">✓ Done</span>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
-                          onUpdateRequestStatus(r.id, nextHk);
-                          onLogOwnerAction(
-                            "Housekeeping",
-                            `Room ${r.room} ${r.service} → ${nextHk}`
-                          );
-                          onNotify(`Room ${r.room}: ${nextHk}`);
+                          onDeleteRequest(r.id);
+                          onLogOwnerAction("Service Request Removed", `${r.id} (Room ${r.room})`);
+                          onNotify(`Removed ${r.id}`);
                         }}
-                        className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink"
+                        className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-red-600"
                       >
-                        {nextHk === "In Progress" ? "Dispatch →" : "Mark Done ✓"}
+                        Del
                       </button>
-                    ) : (
-                      <span className="text-xs font-bold text-mpesa">✓ Done</span>
-                    )
+                    </div>
                   ) : (
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-bold ${

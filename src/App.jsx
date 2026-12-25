@@ -3,6 +3,7 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_MENU,
   DEFAULT_ROOMS,
+  DEFAULT_SERVICES,
   DEFAULT_STAFF,
   RESTAURANT_THEMES,
   STORAGE_KEYS,
@@ -52,6 +53,9 @@ export default function App() {
   const [rooms, setRooms] = useState(() =>
     hydrateImages(loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS), DEFAULT_ROOMS)
   );
+  const [services, setServices] = useState(() =>
+    hydrateImages(loadStored(STORAGE_KEYS.services, DEFAULT_SERVICES), DEFAULT_SERVICES)
+  );
   const [orders, setOrders] = useState(() => loadStored(STORAGE_KEYS.orders, []));
   const [bookings, setBookings] = useState(() => loadStored(STORAGE_KEYS.bookings, []));
   const [requests, setRequests] = useState(() => loadStored(STORAGE_KEYS.requests, []));
@@ -96,6 +100,7 @@ export default function App() {
 
   useEffect(() => saveStored(STORAGE_KEYS.menu, menu), [menu]);
   useEffect(() => saveStored(STORAGE_KEYS.rooms, rooms), [rooms]);
+  useEffect(() => saveStored(STORAGE_KEYS.services, services), [services]);
   useEffect(() => {
     seenOrderIds.current = new Set(orders.map((o) => o.id));
     saveStored(STORAGE_KEYS.orders, orders);
@@ -128,6 +133,11 @@ export default function App() {
       }
       if (e.key === STORAGE_KEYS.rooms) {
         setRooms(hydrateImages(loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS), DEFAULT_ROOMS));
+      }
+      if (e.key === STORAGE_KEYS.services) {
+        setServices(
+          hydrateImages(loadStored(STORAGE_KEYS.services, DEFAULT_SERVICES), DEFAULT_SERVICES)
+        );
       }
       if (e.key === STORAGE_KEYS.orders) {
         const next = loadStored(STORAGE_KEYS.orders, []);
@@ -237,6 +247,9 @@ export default function App() {
     if (Array.isArray(preset.rooms) && preset.rooms.length > 0) {
       setRooms(hydrateImages(preset.rooms, DEFAULT_ROOMS));
     }
+    if (Array.isArray(preset.services) && preset.services.length > 0) {
+      setServices(hydrateImages(preset.services, DEFAULT_SERVICES));
+    }
   }
 
   function handleResetDemo() {
@@ -244,6 +257,7 @@ export default function App() {
     setConfig(DEFAULT_CONFIG);
     setMenu(DEFAULT_MENU);
     setRooms(DEFAULT_ROOMS);
+    setServices(DEFAULT_SERVICES);
     setOrders([]);
     setBookings([]);
     setRequests([]);
@@ -269,7 +283,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas text-ink">
-      {/* UNIFIED STICKY TOP STACK: HEADER + WI-FI INFO BAR + GUEST TABS */}
+      {/* UNIFIED STICKY TOP STACK */}
       <div className="no-print sticky top-0 z-40 w-full shadow-sm">
         <header className="w-full bg-brand text-brand-ink">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-3.5 lg:px-8">
@@ -348,6 +362,7 @@ export default function App() {
               config={config}
               menu={menu}
               rooms={rooms}
+              services={services}
               orders={orders}
               bookings={bookings}
               requests={requests}
@@ -363,37 +378,41 @@ export default function App() {
               onUpdateOrder={ownerOnly((id, patch) =>
                 setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)))
               )}
-              onUpdateBookingPayment={ownerOnly((id, paymentStatus) =>
-                setBookings((prev) =>
-                  prev.map((b) => (b.id === id ? { ...b, paymentStatus } : b))
-                )
+              onDeleteOrder={ownerOnly((id) =>
+                setOrders((prev) => prev.filter((o) => o.id !== id))
+              )}
+              onUpdateBooking={ownerOnly((id, patch) =>
+                setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+              )}
+              onDeleteBooking={ownerOnly((id) =>
+                setBookings((prev) => prev.filter((b) => b.id !== id))
               )}
               onUpdateRequestStatus={ownerOnly((id, status) =>
                 setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
               )}
-              onToggleMenuStock={ownerOnly((id) =>
-                setMenu((prev) =>
-                  prev.map((m) => (m.id === id ? { ...m, available: !m.available } : m))
-                )
+              onDeleteRequest={ownerOnly((id) =>
+                setRequests((prev) => prev.filter((r) => r.id !== id))
               )}
               onAddMenuItem={ownerOnly((item) => setMenu((prev) => [item, ...prev]))}
-              onUpdateMenuPrice={ownerOnly((id, price) =>
-                setMenu((prev) => prev.map((m) => (m.id === id ? { ...m, price } : m)))
+              onUpdateMenuItem={ownerOnly((id, patch) =>
+                setMenu((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
               )}
               onDeleteMenuItem={ownerOnly((id) =>
                 setMenu((prev) => prev.filter((m) => m.id !== id))
               )}
               onAddRoom={ownerOnly((r) => setRooms((prev) => [...prev, r]))}
-              onUpdateRoomPrice={ownerOnly((id, pricePerNight) =>
-                setRooms((prev) =>
-                  prev.map((r) => (r.id === id ? { ...r, pricePerNight } : r))
-                )
+              onUpdateRoom={ownerOnly((id, patch) =>
+                setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
               )}
               onDeleteRoom={ownerOnly((id) =>
                 setRooms((prev) => prev.filter((r) => r.id !== id))
               )}
-              onUpdateRoomStatus={ownerOnly((id, status) =>
-                setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
+              onAddService={ownerOnly((svc) => setServices((prev) => [svc, ...prev]))}
+              onUpdateService={ownerOnly((id, patch) =>
+                setServices((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+              )}
+              onDeleteService={ownerOnly((id) =>
+                setServices((prev) => prev.filter((s) => s.id !== id))
               )}
               onUpdateStaffAccounts={ownerOnly(setStaffAccounts)}
               onAddAudit={ownerOnly(handleAddAudit)}
@@ -427,6 +446,7 @@ export default function App() {
               {tab === "wifi" && <WifiTab config={config} room={room} />}
               {tab === "housekeeping" && (
                 <HousekeepingTab
+                  services={services}
                   room={room}
                   isDnd={Boolean(dndRooms[room])}
                   onToggleDnd={(r) => setDndRooms((prev) => ({ ...prev, [r]: !prev[r] }))}

@@ -6,6 +6,7 @@ import QueuePanel from "./owner/QueuePanel";
 import KotPrintModal from "./owner/KotPrintModal";
 import RoomsPanel from "./owner/RoomsPanel";
 import MenuPanel from "./owner/MenuPanel";
+import ServicesPanel from "./owner/ServicesPanel";
 import QrCardsPanel from "./owner/QrCardsPanel";
 import FinancePanel from "./owner/FinancePanel";
 import SettingsPanel from "./owner/SettingsPanel";
@@ -15,6 +16,7 @@ export default function OwnerDashboard({
   config,
   menu,
   rooms,
+  services,
   orders,
   bookings,
   requests,
@@ -28,16 +30,20 @@ export default function OwnerDashboard({
   onEnableChime,
   onUpdateConfig,
   onUpdateOrder,
-  onUpdateBookingPayment,
+  onDeleteOrder,
+  onUpdateBooking,
+  onDeleteBooking,
   onUpdateRequestStatus,
-  onToggleMenuStock,
+  onDeleteRequest,
   onAddMenuItem,
-  onUpdateMenuPrice,
+  onUpdateMenuItem,
   onDeleteMenuItem,
   onAddRoom,
-  onUpdateRoomPrice,
+  onUpdateRoom,
   onDeleteRoom,
-  onUpdateRoomStatus,
+  onAddService,
+  onUpdateService,
+  onDeleteService,
   onUpdateStaffAccounts,
   onAddAudit,
   onSimulateOrder,
@@ -108,6 +114,7 @@ export default function OwnerDashboard({
         { id: "queue", label: "Live Queue", badge: actionCount },
         { id: "rooms", label: "Rooms", badge: unpaidBookings.length },
         { id: "menu", label: `Menu (${menu.filter((m) => m.available).length}/${menu.length})`, badge: 0 },
+        { id: "services", label: `Services (${services.length})`, badge: 0 },
         { id: "qr", label: "QR Cards", badge: 0 },
         { id: "finance", label: "Finance & Log", badge: 0 },
         { id: "settings", label: "Business & Pay", badge: 0 },
@@ -117,6 +124,7 @@ export default function OwnerDashboard({
         { id: "queue", label: "Live Queue (View)", badge: actionCount },
         { id: "rooms", label: "Rooms (View)", badge: unpaidBookings.length },
         { id: "menu", label: `Menu (${menu.filter((m) => m.available).length}/${menu.length})`, badge: 0 },
+        { id: "services", label: `Services (${services.length})`, badge: 0 },
         { id: "qr", label: "QR Cards", badge: 0 },
       ];
 
@@ -133,8 +141,8 @@ export default function OwnerDashboard({
           <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-xs text-ink sm:text-sm">
             <div>
               <strong>Read-Only Mode ({currentUser.name}):</strong> Monitor orders, bookings, rooms,
-              menu availability, and print KOT receipts or QR cards. <strong>Only the Owner</strong>{" "}
-              can edit or write records.
+              menu, services, and print KOT receipts or QR cards. <strong>Only the Owner</strong>{" "}
+              has write access.
             </div>
             <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold uppercase text-accent">
               No Write Access
@@ -157,7 +165,7 @@ export default function OwnerDashboard({
                       : "border border-line bg-surface-soft text-ink-muted"
                   }`}
                 >
-                  {isOwner ? "Owner • Read & Write" : "Reception Staff • Read-Only"}
+                  {isOwner ? "Owner • All Write Roles" : "Reception Staff • Read-Only"}
                 </span>
               </div>
               <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
@@ -293,7 +301,9 @@ export default function OwnerDashboard({
             requests={requests}
             actionCount={actionCount}
             onUpdateOrder={onUpdateOrder}
+            onDeleteOrder={onDeleteOrder}
             onUpdateRequestStatus={onUpdateRequestStatus}
+            onDeleteRequest={onDeleteRequest}
             onSimulateOrder={onSimulateOrder}
             onOpenKot={setKotOrder}
             onLogOwnerAction={logOwnerAction}
@@ -307,10 +317,10 @@ export default function OwnerDashboard({
             rooms={rooms}
             bookings={bookings}
             onAddRoom={onAddRoom}
-            onUpdateRoomPrice={onUpdateRoomPrice}
+            onUpdateRoom={onUpdateRoom}
             onDeleteRoom={onDeleteRoom}
-            onUpdateRoomStatus={onUpdateRoomStatus}
-            onUpdateBookingPayment={onUpdateBookingPayment}
+            onUpdateBooking={onUpdateBooking}
+            onDeleteBooking={onDeleteBooking}
             onLogOwnerAction={logOwnerAction}
             onNotify={notify}
           />
@@ -321,9 +331,20 @@ export default function OwnerDashboard({
             isOwner={isOwner}
             menu={menu}
             onAddMenuItem={onAddMenuItem}
-            onUpdateMenuPrice={onUpdateMenuPrice}
-            onToggleMenuStock={onToggleMenuStock}
+            onUpdateMenuItem={onUpdateMenuItem}
             onDeleteMenuItem={onDeleteMenuItem}
+            onLogOwnerAction={logOwnerAction}
+            onNotify={notify}
+          />
+        )}
+
+        {section === "services" && (
+          <ServicesPanel
+            isOwner={isOwner}
+            services={services}
+            onAddService={onAddService}
+            onUpdateService={onUpdateService}
+            onDeleteService={onDeleteService}
             onLogOwnerAction={logOwnerAction}
             onNotify={notify}
           />
@@ -349,6 +370,7 @@ export default function OwnerDashboard({
             config={config}
             menu={menu}
             rooms={rooms}
+            services={services}
             onUpdateConfig={onUpdateConfig}
             onImportPreset={onImportPreset}
             onResetDemo={onResetDemo}

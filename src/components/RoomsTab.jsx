@@ -159,7 +159,7 @@ export default function RoomsTab({
                       {r.status}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs font-medium text-ink-muted">{r.type} Suite</p>
+                  <p className="mt-1 text-xs font-medium text-ink-muted">{r.type} Suite</p>{r.desc && <p className="mt-1 text-xs leading-relaxed text-ink-muted">{r.desc}</p>}
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-line pt-3">

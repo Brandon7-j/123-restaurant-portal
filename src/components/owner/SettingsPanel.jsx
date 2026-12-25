@@ -6,6 +6,7 @@ export default function SettingsPanel({
   config,
   menu,
   rooms,
+  services,
   onUpdateConfig,
   onImportPreset,
   onResetDemo,
@@ -54,6 +55,7 @@ export default function SettingsPanel({
       config,
       menu,
       rooms,
+      services,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",

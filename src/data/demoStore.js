@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   config: "r123_demo_config_v4",
   menu: "r123_demo_menu_v4",
   rooms: "r123_demo_rooms_v4",
+  services: "r123_demo_services_v4",
   orders: "r123_demo_orders_v4",
   bookings: "r123_demo_bookings_v4",
   requests: "r123_demo_requests_v4",
@@ -179,6 +180,7 @@ export const DEFAULT_ROOMS = [
     id: "rm-101",
     roomNumber: "101",
     type: "Single",
+    desc: "Cozy single bed, hot shower, smart TV & fast Wi-Fi",
     pricePerNight: 2500,
     status: "Available",
     imageUrl: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=640&q=75",
@@ -187,6 +189,7 @@ export const DEFAULT_ROOMS = [
     id: "rm-102",
     roomNumber: "102",
     type: "Single",
+    desc: "Quiet garden-facing single room with work desk",
     pricePerNight: 2500,
     status: "Available",
     imageUrl: "https://images.unsplash.com/photo-1595576508898-0ad5c879a061?auto=format&fit=crop&w=640&q=75",
@@ -195,6 +198,7 @@ export const DEFAULT_ROOMS = [
     id: "rm-103",
     roomNumber: "103",
     type: "Double",
+    desc: "Queen bed, crisp linens, balcony & complimentary breakfast",
     pricePerNight: 3800,
     status: "Available",
     imageUrl: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=640&q=75",
@@ -203,6 +207,7 @@ export const DEFAULT_ROOMS = [
     id: "rm-104",
     roomNumber: "104",
     type: "Double",
+    desc: "Spacious double suite with wardrobe & room service",
     pricePerNight: 3800,
     status: "Available",
     imageUrl: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=640&q=75",
@@ -211,6 +216,7 @@ export const DEFAULT_ROOMS = [
     id: "rm-201",
     roomNumber: "201",
     type: "Double",
+    desc: "Upper-floor double room with serene skyline view",
     pricePerNight: 4000,
     status: "Occupied",
     imageUrl: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=640&q=75",
@@ -219,20 +225,77 @@ export const DEFAULT_ROOMS = [
     id: "rm-vip1",
     roomNumber: "VIP-1",
     type: "VIP Suite",
+    desc: "King executive suite, lounge seating, mini-fridge & VIP service",
     pricePerNight: 6500,
     status: "Available",
     imageUrl: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=640&q=75",
   },
 ];
 
-export const HOUSEKEEPING_OPTIONS = [
-  { id: "towels", icon: "🧺", label: "Fresh Towels", eta: "10 mins" },
-  { id: "clean", icon: "🧹", label: "Full Room Cleaning", eta: "20 mins" },
-  { id: "toiletries", icon: "🧼", label: "Soap & Toiletries Refill", eta: "10 mins" },
-  { id: "bedding", icon: "🛏️", label: "Extra Pillow / Blanket", eta: "10 mins" },
-  { id: "water_heater", icon: "🚿", label: "Hot Shower / Maintenance", eta: "15 mins" },
-  { id: "wakeup", icon: "⏰", label: "Morning Wake-Up Call", eta: "Scheduled" },
+export const DEFAULT_SERVICES = [
+  {
+    id: "svc-towels",
+    icon: "🧺",
+    label: "Fresh Towels",
+    desc: "Warm, freshly laundered bath and hand towels delivered to your door.",
+    eta: "10 mins",
+    price: 0,
+    available: true,
+    imageUrl: "https://images.unsplash.com/photo-1583845112203-29329902332e?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "svc-clean",
+    icon: "🧹",
+    label: "Full Room Cleaning",
+    desc: "Complete housekeeping refresh, bed making, and bathroom sanitization.",
+    eta: "20 mins",
+    price: 0,
+    available: true,
+    imageUrl: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "svc-toiletries",
+    icon: "🧼",
+    label: "Soap & Toiletries Refill",
+    desc: "Complimentary shower gel, fresh soap, toothbrush kit, and tissues.",
+    eta: "10 mins",
+    price: 0,
+    available: true,
+    imageUrl: "https://images.unsplash.com/photo-1584305574647-0cc949a2bb9f?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "svc-bedding",
+    icon: "🛏️",
+    label: "Extra Pillow / Blanket",
+    desc: "Plush extra pillows or a cozy blanket delivered on request.",
+    eta: "10 mins",
+    price: 0,
+    available: true,
+    imageUrl: "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "svc-laundry",
+    icon: "👔",
+    label: "Express Laundry & Pressing",
+    desc: "Same-day wash, dry, and steam pressing for guest outfits.",
+    eta: "3 hrs",
+    price: 500,
+    available: true,
+    imageUrl: "https://images.unsplash.com/photo-1545173168-9f1947eebb7f?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "svc-wakeup",
+    icon: "⏰",
+    label: "Morning Wake-Up Call",
+    desc: "Timely courtesy call or gentle door knock at your preferred hour.",
+    eta: "Scheduled",
+    price: 0,
+    available: true,
+    imageUrl: "https://images.unsplash.com/photo-1508962914676-124849a017f6?auto=format&fit=crop&w=640&q=75",
+  },
 ];
+
+export const HOUSEKEEPING_OPTIONS = DEFAULT_SERVICES;
 
 export const formatKeWhatsApp = normalizeKenyanPhone;
 
@@ -252,9 +315,13 @@ export function hydrateImages(storedList, defaults) {
   if (!Array.isArray(storedList)) return defaults;
   const defaultById = new Map(defaults.map((d) => [d.id, d]));
   return storedList.map((item) => {
-    if (item.imageUrl !== undefined) return item;
     const fallback = defaultById.get(item.id);
-    return fallback?.imageUrl ? { ...item, imageUrl: fallback.imageUrl } : item;
+    if (!fallback) return item;
+    return {
+      ...fallback,
+      ...item,
+      imageUrl: item.imageUrl !== undefined ? item.imageUrl : fallback.imageUrl,
+    };
   });
 }
 
