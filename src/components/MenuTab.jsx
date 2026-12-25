@@ -251,11 +251,11 @@ export default function MenuTab({
                       ) : (
                         <button
                           type="button"
-                          aria-label={`Add ${item.name} to tray`}
+                          aria-label={`Request ${item.name}`}
                           onClick={() => changeQty(item.id, 1)}
                           className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-4 py-1.5 text-sm font-bold text-accent-ink shadow-xs transition hover:opacity-90 active:scale-95"
                         >
-                          + Add
+                          Request
                         </button>
                       )}
                     </div>
@@ -459,7 +459,7 @@ export default function MenuTab({
                   type="submit"
                   className="min-h-[46px] w-full cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accent-ink shadow-sm transition hover:opacity-90 active:scale-[0.99]"
                 >
-                  Order Now (Send to Kitchen)
+                  Confirm Dining Request
                 </button>
                 <button
                   type="button"
