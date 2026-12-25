@@ -1,11 +1,13 @@
 export const STORAGE_KEYS = {
-  config: "r123_demo_config_v3",
-  menu: "r123_demo_menu_v3",
-  rooms: "r123_demo_rooms_v3",
-  orders: "r123_demo_orders_v3",
-  bookings: "r123_demo_bookings_v3",
-  requests: "r123_demo_requests_v3",
-  dnd: "r123_demo_dnd_v3",
+  config: "r123_demo_config_v4",
+  menu: "r123_demo_menu_v4",
+  rooms: "r123_demo_rooms_v4",
+  orders: "r123_demo_orders_v4",
+  bookings: "r123_demo_bookings_v4",
+  requests: "r123_demo_requests_v4",
+  dnd: "r123_demo_dnd_v4",
+  staff: "r123_demo_staff_v4",
+  audit: "r123_demo_audit_v4",
 };
 
 export const RESTAURANT_THEMES = [
@@ -29,10 +31,38 @@ export const DEFAULT_CONFIG = {
   wifiSsid: "123Restaurant_Guest_WiFi",
   wifiPass: "123Guest2026!",
   wifiSecurity: "WPA",
-  mpesaTill: "514 820",
   whatsappPhone: "254700000000",
-  staffPin: "1234",
+  payment: {
+    mpesaEnabled: true,
+    mpesaType: "till", // "till" | "paybill"
+    mpesaNumber: "514 820",
+    mpesaAccountName: "123 RESTAURANT",
+    mpesaAccountRef: "Room # or Guest Name",
+    requireMpesaCode: false,
+    roomBillEnabled: true,
+    cashEnabled: true,
+    cardEnabled: false,
+  },
 };
+
+export const DEFAULT_STAFF = [
+  {
+    id: "st-owner",
+    name: "Owner / Manager",
+    role: "owner",
+    shift: "Full Control",
+    pin: "1234",
+    active: true,
+  },
+  {
+    id: "st-rec-1",
+    name: "Reception Staff",
+    role: "reception",
+    shift: "Front Desk (Day)",
+    pin: "2222",
+    active: true,
+  },
+];
 
 export const DEFAULT_MENU = [
   {
@@ -144,6 +174,70 @@ export const HOUSEKEEPING_OPTIONS = [
   { id: "water_heater", icon: "🚿", label: "Hot Shower / Maintenance", eta: "15 mins" },
   { id: "wakeup", icon: "⏰", label: "Morning Wake-Up Call", eta: "Scheduled" },
 ];
+
+export function mergeConfig(raw) {
+  const safe = raw && typeof raw === "object" ? raw : {};
+  return {
+    ...DEFAULT_CONFIG,
+    ...safe,
+    payment: {
+      ...DEFAULT_CONFIG.payment,
+      ...(safe.payment && typeof safe.payment === "object" ? safe.payment : {}),
+    },
+  };
+}
+
+export function getPaymentSummary(payment) {
+  const p = { ...DEFAULT_CONFIG.payment, ...(payment || {}) };
+  if (p.mpesaEnabled) {
+    if (p.mpesaType === "paybill") {
+      return `Paybill ${p.mpesaNumber} • Acc: ${p.mpesaAccountRef || "Room #"}`;
+    }
+    return `Buy Goods Till: ${p.mpesaNumber}`;
+  }
+  const extras = [];
+  if (p.roomBillEnabled) extras.push("Room Bill");
+  if (p.cashEnabled) extras.push("Cash");
+  if (p.cardEnabled) extras.push("Card/PDQ");
+  return extras.length > 0 ? extras.join(" / ") : "Pay at Reception";
+}
+
+export function getEnabledPaymentOptions(payment, room) {
+  const p = { ...DEFAULT_CONFIG.payment, ...(payment || {}) };
+  const list = [];
+  if (p.mpesaEnabled) {
+    list.push({
+      value: p.mpesaType === "paybill" ? "M-Pesa Paybill" : "M-Pesa Till",
+      label:
+        p.mpesaType === "paybill"
+          ? `M-Pesa Paybill (${p.mpesaNumber})`
+          : `M-Pesa Buy Goods (Till ${p.mpesaNumber})`,
+      isMpesa: true,
+    });
+  }
+  if (p.roomBillEnabled) {
+    list.push({
+      value: "Room Bill",
+      label: `Charge to Room ${room} Bill`,
+      isMpesa: false,
+    });
+  }
+  if (p.cashEnabled) {
+    list.push({
+      value: "Cash",
+      label: "Cash on Delivery",
+      isMpesa: false,
+    });
+  }
+  if (p.cardEnabled) {
+    list.push({
+      value: "Card / PDQ",
+      label: "Card / PDQ Machine on Delivery",
+      isMpesa: false,
+    });
+  }
+  return list;
+}
 
 export function loadStored(key, fallback) {
   try {

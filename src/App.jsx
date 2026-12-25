@@ -3,9 +3,12 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_MENU,
   DEFAULT_ROOMS,
+  DEFAULT_STAFF,
   RESTAURANT_THEMES,
   STORAGE_KEYS,
+  getPaymentSummary,
   loadStored,
+  mergeConfig,
   saveStored,
 } from "./data/demoStore";
 import { playOrderChime } from "./lib/sound";
@@ -30,13 +33,19 @@ export default function App() {
   const [tab, setTab] = useState("menu");
   const [chimeReady, setChimeReady] = useState(false);
 
-  const [config, setConfig] = useState(() => loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG));
+  const [config, setConfig] = useState(() =>
+    mergeConfig(loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG))
+  );
   const [menu, setMenu] = useState(() => loadStored(STORAGE_KEYS.menu, DEFAULT_MENU));
   const [rooms, setRooms] = useState(() => loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS));
   const [orders, setOrders] = useState(() => loadStored(STORAGE_KEYS.orders, []));
   const [bookings, setBookings] = useState(() => loadStored(STORAGE_KEYS.bookings, []));
   const [requests, setRequests] = useState(() => loadStored(STORAGE_KEYS.requests, []));
   const [dndRooms, setDndRooms] = useState(() => loadStored(STORAGE_KEYS.dnd, {}));
+  const [staffAccounts, setStaffAccounts] = useState(() =>
+    loadStored(STORAGE_KEYS.staff, DEFAULT_STAFF)
+  );
+  const [auditLog, setAuditLog] = useState(() => loadStored(STORAGE_KEYS.audit, []));
 
   useEffect(() => {
     const validTheme = RESTAURANT_THEMES.some((t) => t.id === config.theme)
@@ -53,6 +62,8 @@ export default function App() {
   useEffect(() => saveStored(STORAGE_KEYS.bookings, bookings), [bookings]);
   useEffect(() => saveStored(STORAGE_KEYS.requests, requests), [requests]);
   useEffect(() => saveStored(STORAGE_KEYS.dnd, dndRooms), [dndRooms]);
+  useEffect(() => saveStored(STORAGE_KEYS.staff, staffAccounts), [staffAccounts]);
+  useEffect(() => saveStored(STORAGE_KEYS.audit, auditLog), [auditLog]);
 
   useEffect(() => {
     const onHash = () => setAdminView(isAdminHash());
@@ -60,10 +71,12 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Cross-tab live sync (Guest tab <-> Owner tab)
+  // Live cross-tab sync (Guest <-> Reception Staff <-> Owner)
   useEffect(() => {
     function onStorage(e) {
-      if (e.key === STORAGE_KEYS.config) setConfig(loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG));
+      if (e.key === STORAGE_KEYS.config) {
+        setConfig(mergeConfig(loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG)));
+      }
       if (e.key === STORAGE_KEYS.menu) setMenu(loadStored(STORAGE_KEYS.menu, DEFAULT_MENU));
       if (e.key === STORAGE_KEYS.rooms) setRooms(loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS));
       if (e.key === STORAGE_KEYS.orders) {
@@ -79,6 +92,8 @@ export default function App() {
         playOrderChime();
       }
       if (e.key === STORAGE_KEYS.dnd) setDndRooms(loadStored(STORAGE_KEYS.dnd, {}));
+      if (e.key === STORAGE_KEYS.staff) setStaffAccounts(loadStored(STORAGE_KEYS.staff, DEFAULT_STAFF));
+      if (e.key === STORAGE_KEYS.audit) setAuditLog(loadStored(STORAGE_KEYS.audit, []));
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -99,7 +114,27 @@ export default function App() {
     playOrderChime();
   }
 
+  function handleAddAudit(entry) {
+    const stamped = {
+      id: "LOG-" + Date.now() + Math.floor(Math.random() * 100),
+      ...entry,
+      at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    setAuditLog((prev) => [stamped, ...prev].slice(0, 100));
+  }
+
   function handleSimulateOrder() {
+    const p = config.payment || {};
+    const method = p.mpesaEnabled
+      ? p.mpesaType === "paybill"
+        ? "M-Pesa Paybill"
+        : "M-Pesa Till"
+      : p.roomBillEnabled
+      ? "Room Bill"
+      : p.cashEnabled
+      ? "Cash"
+      : "Card / PDQ";
+
     handlePlaceOrder({
       id: "ORD-" + Math.floor(1000 + Math.random() * 9000),
       room: "104",
@@ -110,9 +145,9 @@ export default function App() {
         { name: "Dawa Hot Honey-Lemon-Ginger", qty: 1, price: 250 },
       ],
       totalKes: 1350,
-      paymentMethod: "M-Pesa Till",
-      mpesaCode: "SLK9DEMO21",
-      paymentStatus: "Pending Verification",
+      paymentMethod: method,
+      mpesaCode: p.mpesaEnabled ? "SLK9DEMO21" : "",
+      paymentStatus: p.mpesaEnabled ? "Pending Verification" : "Unpaid",
       orderStatus: "Pending",
       note: "Extra kachumbari please",
       createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -128,6 +163,8 @@ export default function App() {
     setBookings([]);
     setRequests([]);
     setDndRooms({});
+    setStaffAccounts(DEFAULT_STAFF);
+    setAuditLog([]);
   }
 
   const roomNumbers = rooms.map((r) => r.roomNumber);
@@ -137,7 +174,6 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas text-ink">
-      {/* EXPANDED FULL-BLEED 30% BRAND HEADER */}
       <header className="no-print w-full bg-brand text-brand-ink shadow-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
@@ -186,13 +222,12 @@ export default function App() {
             >
               {adminView
                 ? "← Guest View"
-                : `Owner Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
+                : `Staff Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
             </button>
           </div>
         </div>
       </header>
 
-      {/* EXPANSIVE WORKSPACE CONTAINER (max-w-6xl) */}
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {adminView ? (
           <main>
@@ -204,6 +239,8 @@ export default function App() {
               bookings={bookings}
               requests={requests}
               dndRooms={dndRooms}
+              staffAccounts={staffAccounts}
+              auditLog={auditLog}
               chimeReady={chimeReady}
               onEnableChime={setChimeReady}
               onUpdateConfig={setConfig}
@@ -228,9 +265,18 @@ export default function App() {
                 setMenu((prev) => prev.map((m) => (m.id === id ? { ...m, price } : m)))
               }
               onDeleteMenuItem={(id) => setMenu((prev) => prev.filter((m) => m.id !== id))}
+              onAddRoom={(r) => setRooms((prev) => [...prev, r])}
+              onUpdateRoomPrice={(id, pricePerNight) =>
+                setRooms((prev) =>
+                  prev.map((r) => (r.id === id ? { ...r, pricePerNight } : r))
+                )
+              }
+              onDeleteRoom={(id) => setRooms((prev) => prev.filter((r) => r.id !== id))}
               onUpdateRoomStatus={(id, status) =>
                 setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
               }
+              onUpdateStaffAccounts={setStaffAccounts}
+              onAddAudit={handleAddAudit}
               onSimulateOrder={handleSimulateOrder}
               onResetDemo={handleResetDemo}
             />
@@ -292,13 +338,12 @@ export default function App() {
         )}
       </div>
 
-      {/* CLEAN TRUST FOOTER */}
       <footer className="no-print mt-auto w-full border-t border-line bg-surface/70 py-5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-ink-muted sm:px-6 lg:px-8">
           <span>
             <strong>{config.name}</strong> • {config.location}
           </span>
-          <span>M-Pesa Buy Goods Till: {config.mpesaTill}</span>
+          <span>{getPaymentSummary(config.payment)}</span>
         </div>
       </footer>
     </div>

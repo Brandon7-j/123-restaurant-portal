@@ -1,16 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getEnabledPaymentOptions, getPaymentSummary } from "../data/demoStore";
 
 const CATEGORIES = ["All", "Breakfast", "Grill & Mains", "Drinks"];
 
 export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }) {
+  const payment = config.payment || {};
+  const paymentOptions = getEnabledPaymentOptions(payment, room);
+  const paymentSummary = getPaymentSummary(payment);
+
   const [category, setCategory] = useState("All");
   const [cart, setCart] = useState({});
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("M-Pesa Till");
+  const [paymentMethod, setPaymentMethod] = useState(
+    paymentOptions[0]?.value || "Room Bill"
+  );
   const [mpesaCode, setMpesaCode] = useState("");
   const [note, setNote] = useState("");
   const [notice, setNotice] = useState("");
+  const [payErr, setPayErr] = useState("");
+
+  useEffect(() => {
+    if (!paymentOptions.length) return;
+    if (!paymentOptions.some((o) => o.value === paymentMethod)) {
+      setPaymentMethod(paymentOptions[0].value);
+    }
+  }, [paymentOptions, paymentMethod]);
 
   function changeQty(id, delta) {
     setCart((prev) => {
@@ -33,12 +48,20 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
 
   const itemCount = cartLines.reduce((s, l) => s + l.qty, 0);
   const totalKes = cartLines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const selectedIsMpesa =
+    paymentMethod === "M-Pesa Till" || paymentMethod === "M-Pesa Paybill";
 
   function submitOrder(e, openWhatsApp = false) {
     if (e) e.preventDefault();
-    if (!cartLines.length) return;
+    if (!cartLines.length || !paymentOptions.length) return;
+    setPayErr("");
 
     const cleanCode = mpesaCode.trim().toUpperCase();
+    if (selectedIsMpesa && payment.requireMpesaCode && cleanCode.length < 6) {
+      setPayErr("Please enter your M-Pesa confirmation code to complete this order.");
+      return;
+    }
+
     const order = {
       id: "ORD-" + Math.floor(1000 + Math.random() * 9000),
       room,
@@ -47,9 +70,9 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
       items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
       totalKes,
       paymentMethod,
-      mpesaCode: paymentMethod === "M-Pesa Till" ? cleanCode : "",
+      mpesaCode: selectedIsMpesa ? cleanCode : "",
       paymentStatus:
-        paymentMethod === "M-Pesa Till" && cleanCode.length >= 6
+        selectedIsMpesa && cleanCode.length >= 6
           ? "Pending Verification"
           : "Unpaid",
       orderStatus: "Pending",
@@ -78,7 +101,6 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-      {/* LEFT: MENU CARDS (EXPANSIVE 8-COL AREA) */}
       <div className="space-y-5 lg:col-span-8">
         <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -91,7 +113,7 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
               </p>
             </div>
             <span className="inline-flex items-center rounded-full bg-mpesa/15 px-3.5 py-1.5 text-xs font-bold text-mpesa">
-              M-Pesa Buy Goods Till: {config.mpesaTill}
+              {paymentSummary}
             </span>
           </div>
 
@@ -223,7 +245,6 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
         )}
       </div>
 
-      {/* RIGHT: STICKY ORDER TRAY & M-PESA CHECKOUT (4-COL SIDEBAR) */}
       <aside className="space-y-4 lg:sticky lg:top-6 lg:col-span-4">
         {notice && (
           <div className="rounded-2xl bg-mpesa px-4 py-3 text-sm font-semibold text-white shadow-md">
@@ -289,25 +310,59 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
                   Payment Method
                   <select
                     value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    onChange={(e) => {
+                      setPaymentMethod(e.target.value);
+                      setPayErr("");
+                    }}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink focus:border-accent focus:outline-none"
                   >
-                    <option value="M-Pesa Till">M-Pesa Till ({config.mpesaTill})</option>
-                    <option value="Room Bill">Charge to Room {room} Bill</option>
-                    <option value="Cash">Cash on Delivery</option>
+                    {paymentOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
 
-                {paymentMethod === "M-Pesa Till" && (
-                  <label className="block text-xs font-semibold text-ink-muted">
-                    M-Pesa Code (Optional — if already paid)
-                    <input
-                      value={mpesaCode}
-                      onChange={(e) => setMpesaCode(e.target.value)}
-                      placeholder="e.g., SLK8X291QA"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm uppercase text-ink focus:border-accent focus:outline-none"
-                    />
-                  </label>
+                {selectedIsMpesa && (
+                  <div className="space-y-2 rounded-xl border border-mpesa/30 bg-mpesa/10 p-3 text-xs text-ink">
+                    {payment.mpesaType === "paybill" ? (
+                      <div>
+                        <strong>M-Pesa Paybill:</strong> {payment.mpesaNumber}
+                        <br />
+                        <strong>Account No:</strong> {payment.mpesaAccountRef || `Room ${room}`}
+                        {payment.mpesaAccountName && (
+                          <>
+                            <br />
+                            <strong>Name:</strong> {payment.mpesaAccountName}
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <strong>Buy Goods Till:</strong> {payment.mpesaNumber}
+                        {payment.mpesaAccountName && (
+                          <>
+                            <br />
+                            <strong>Name:</strong> {payment.mpesaAccountName}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    <label className="block font-semibold text-ink-muted">
+                      M-Pesa Code ({payment.requireMpesaCode ? "Required" : "Optional"})
+                      <input
+                        value={mpesaCode}
+                        onChange={(e) => {
+                          setMpesaCode(e.target.value);
+                          setPayErr("");
+                        }}
+                        placeholder="e.g., SLK8X291QA"
+                        className="mt-1 min-h-[40px] w-full rounded-lg border border-line bg-surface px-3 text-sm uppercase text-ink focus:border-mpesa focus:outline-none"
+                      />
+                    </label>
+                  </div>
                 )}
 
                 <label className="block text-xs font-semibold text-ink-muted">
@@ -320,6 +375,8 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
                   />
                 </label>
               </div>
+
+              {payErr && <p className="text-xs font-semibold text-red-600">{payErr}</p>}
 
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <span className="text-xs font-semibold text-ink-muted">Total Payable</span>
@@ -340,7 +397,7 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
                   onClick={() => submitOrder(null, true)}
                   className="min-h-[46px] w-full cursor-pointer rounded-xl bg-mpesa px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 active:scale-[0.99]"
                 >
-                  Pay via M-Pesa & Send to WhatsApp
+                  Send Order via WhatsApp
                 </button>
               </div>
             </div>

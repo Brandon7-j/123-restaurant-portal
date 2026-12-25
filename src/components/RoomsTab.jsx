@@ -1,6 +1,10 @@
 import { useState } from "react";
+import { getPaymentSummary } from "../data/demoStore";
 
 export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
+  const payment = config.payment || {};
+  const paymentSummary = getPaymentSummary(payment);
+
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
@@ -50,8 +54,16 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
       checkOut,
       nights,
       totalKes: nights * selectedRoom.pricePerNight,
-      mpesaCode: cleanCode,
-      paymentStatus: cleanCode.length >= 6 ? "Pending Verification" : "Unpaid",
+      paymentMethod: payment.mpesaEnabled
+        ? payment.mpesaType === "paybill"
+          ? "M-Pesa Paybill"
+          : "M-Pesa Till"
+        : "Reception",
+      mpesaCode: payment.mpesaEnabled ? cleanCode : "",
+      paymentStatus:
+        payment.mpesaEnabled && cleanCode.length >= 6
+          ? "Pending Verification"
+          : "Unpaid",
       createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
@@ -79,7 +91,7 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
             </p>
           </div>
           <span className="inline-flex items-center rounded-full bg-mpesa/15 px-3.5 py-1.5 text-xs font-bold text-mpesa">
-            M-Pesa Till: {config.mpesaTill}
+            {paymentSummary}
           </span>
         </div>
 
@@ -191,15 +203,25 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
             </label>
           </div>
 
-          <label className="block text-xs font-semibold text-ink-muted">
-            M-Pesa Deposit Code (Optional — or pay at reception)
-            <input
-              value={mpesaCode}
-              onChange={(e) => setMpesaCode(e.target.value)}
-              placeholder={`Pay to Till ${config.mpesaTill} & enter M-Pesa code`}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm uppercase text-ink"
-            />
-          </label>
+          {payment.mpesaEnabled ? (
+            <label className="block text-xs font-semibold text-ink-muted">
+              M-Pesa Deposit Code (Optional — {paymentSummary})
+              <input
+                value={mpesaCode}
+                onChange={(e) => setMpesaCode(e.target.value)}
+                placeholder={
+                  payment.mpesaType === "paybill"
+                    ? `Paybill ${payment.mpesaNumber}, Acc ${payment.mpesaAccountRef || selectedRoom.roomNumber}`
+                    : `Till ${payment.mpesaNumber} — enter confirmation code`
+                }
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm uppercase text-ink"
+              />
+            </label>
+          ) : (
+            <p className="rounded-xl bg-surface-soft px-3.5 py-2.5 text-xs text-ink-muted">
+              Payment accepted at reception ({paymentSummary}).
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
             <div>
