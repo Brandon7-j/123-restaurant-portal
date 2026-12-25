@@ -3,7 +3,7 @@ import QrBox from "./QrBox";
 
 export default function WifiTab({ config, room }) {
   const [copied, setCopied] = useState(false);
-  const wifiQrString = `WIFI:T:${config.wifiSecurity};S:${config.wifiSsid};P:${config.wifiPass};;`;
+  const wifiQrString = `WIFI:T:${config.wifiSecurity || "WPA"};S:${config.wifiSsid};P:${config.wifiPass};;`;
 
   function copyPassword() {
     navigator.clipboard?.writeText(config.wifiPass);
@@ -21,7 +21,7 @@ export default function WifiTab({ config, room }) {
           </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full bg-mpesa/15 px-3.5 py-1.5 text-xs font-bold text-mpesa">
-          <span className="h-2 w-2 rounded-full bg-mpesa" /> Online • 50 Mbps
+          <span className="h-2 w-2 rounded-full bg-mpesa" /> Online • {config.wifiSpeed || "50 Mbps"}
         </span>
       </div>
 
@@ -48,7 +48,7 @@ export default function WifiTab({ config, room }) {
 
           <div className="rounded-2xl border border-accent/30 bg-accent/10 p-4 text-xs leading-relaxed text-ink">
             <strong>Quick Connect:</strong> Open your phone camera and point at the QR code to join
-            automatically—no typing needed.
+            automatically—or use the sticky Wi-Fi bar at the top of any page.
           </div>
         </div>
 

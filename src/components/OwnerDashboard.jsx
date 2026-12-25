@@ -1,16 +1,7 @@
 import { useEffect, useState } from "react";
 import QrBox from "./QrBox";
-import { RESTAURANT_THEMES, getPaymentSummary } from "../data/demoStore";
+import { RESTAURANT_THEMES, formatKeWhatsApp, getPaymentSummary } from "../data/demoStore";
 import { unlockOrderChime } from "../lib/sound";
-
-const SESSION_KEY = "r123_active_staff_session_v1";
-
-function formatKeWhatsApp(rawPhone) {
-  const digits = String(rawPhone || "").replace(/\D/g, "");
-  if (/^0[17]\d{8}$/.test(digits)) return "254" + digits.slice(1);
-  if (/^254[17]\d{8}$/.test(digits)) return digits;
-  return "";
-}
 
 function csvCell(val) {
   const str = String(val ?? "");
@@ -28,6 +19,9 @@ export default function OwnerDashboard({
   dndRooms,
   staffAccounts,
   auditLog,
+  currentUser,
+  onSelectUser,
+  onSignOut,
   chimeReady,
   onEnableChime,
   onUpdateConfig,
@@ -51,13 +45,6 @@ export default function OwnerDashboard({
   const [selectedStaffId, setSelectedStaffId] = useState(
     () => activeStaff[0]?.id || "st-owner"
   );
-  const [currentUserId, setCurrentUserId] = useState(() => {
-    try {
-      return sessionStorage.getItem(SESSION_KEY) || "";
-    } catch {
-      return "";
-    }
-  });
   const [pin, setPin] = useState("");
   const [pinErr, setPinErr] = useState("");
 
@@ -68,37 +55,25 @@ export default function OwnerDashboard({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [toast, setToast] = useState("");
 
-  // Owner: Add dish form
+  // Owner-only forms
   const [dishName, setDishName] = useState("");
   const [dishCat, setDishCat] = useState("Grill & Mains");
   const [dishPrice, setDishPrice] = useState("");
 
-  // Owner: Add room form
   const [newRoomNum, setNewRoomNum] = useState("");
   const [newRoomType, setNewRoomType] = useState("Single");
   const [newRoomRate, setNewRoomRate] = useState("");
 
-  // Owner: Business & Payment Settings form
   const [bizForm, setBizForm] = useState(config);
   useEffect(() => setBizForm(config), [config]);
 
-  // Owner: Add Reception Staff form
   const [newStaffName, setNewStaffName] = useState("");
-  const [newStaffShift, setNewStaffShift] = useState("Front Desk (Night)");
+  const [newStaffShift, setNewStaffShift] = useState("Front Desk (Read-Only)");
   const [newStaffPin, setNewStaffPin] = useState("");
 
-  const currentUser = staffAccounts.find((s) => s.id === currentUserId && s.active) || null;
   const isOwner = currentUser?.role === "owner";
 
-  // Persist tab-scoped login so Tab 1 can be Owner & Tab 2 can be Reception
-  useEffect(() => {
-    try {
-      if (currentUserId) sessionStorage.setItem(SESSION_KEY, currentUserId);
-      else sessionStorage.removeItem(SESSION_KEY);
-    } catch {}
-  }, [currentUserId]);
-
-  // Keep Reception Staff out of Owner-only tabs if switching users
+  // Keep Reception Staff strictly within read-only tabs
   useEffect(() => {
     const ownerOnlyTabs = ["finance", "settings", "staff"];
     if (currentUser && !isOwner && ownerOnlyTabs.includes(section)) {
@@ -106,7 +81,6 @@ export default function OwnerDashboard({
     }
   }, [currentUser, isOwner, section]);
 
-  // Keep selected dropdown valid if staff list changes
   useEffect(() => {
     if (!activeStaff.some((s) => s.id === selectedStaffId) && activeStaff[0]) {
       setSelectedStaffId(activeStaff[0].id);
@@ -118,11 +92,11 @@ export default function OwnerDashboard({
     setTimeout(() => setToast(""), 3000);
   }
 
-  function logAction(action, detail) {
-    if (!currentUser) return;
+  function logOwnerAction(action, detail) {
+    if (!isOwner || !currentUser) return;
     onAddAudit({
       actorName: currentUser.name,
-      actorRole: currentUser.role === "owner" ? "Owner" : "Reception Staff",
+      actorRole: "Owner",
       action,
       detail,
     });
@@ -136,7 +110,7 @@ export default function OwnerDashboard({
       return;
     }
     if (pin.trim() === target.pin) {
-      setCurrentUserId(target.id);
+      onSelectUser(target.id);
       setPin("");
       setPinErr("");
       setSection("queue");
@@ -148,19 +122,19 @@ export default function OwnerDashboard({
   function quickDemoLogin(role) {
     const match = activeStaff.find((s) => s.role === role);
     if (!match) return;
-    setCurrentUserId(match.id);
+    onSelectUser(match.id);
     setPin("");
     setPinErr("");
     setSection("queue");
   }
 
-  function handleSignOut() {
-    setCurrentUserId("");
+  function handleSwitchUser() {
+    onSignOut();
     setPin("");
     setSection("queue");
   }
 
-  // ==================== OWNER ACTIONS ====================
+  // ==================== OWNER-ONLY WRITE HANDLERS ====================
   function handleAddDish(e) {
     e.preventDefault();
     if (!isOwner) return;
@@ -176,7 +150,7 @@ export default function OwnerDashboard({
       available: true,
       popular: false,
     });
-    logAction("Menu Added", `${dishName.trim()} (KES ${priceNum.toLocaleString()})`);
+    logOwnerAction("Menu Added", `${dishName.trim()} (KES ${priceNum.toLocaleString()})`);
     notify(`Added "${dishName.trim()}"`);
     setDishName("");
     setDishPrice("");
@@ -199,7 +173,7 @@ export default function OwnerDashboard({
       pricePerNight: rate,
       status: "Available",
     });
-    logAction("Room Added", `Room ${num} (${newRoomType}, KES ${rate.toLocaleString()}/night)`);
+    logOwnerAction("Room Added", `Room ${num} (${newRoomType}, KES ${rate.toLocaleString()}/night)`);
     notify(`Added Room ${num}`);
     setNewRoomNum("");
     setNewRoomRate("");
@@ -218,11 +192,11 @@ export default function OwnerDashboard({
       return;
     }
     onUpdateConfig(bizForm);
-    logAction(
+    logOwnerAction(
       "Business / Payment Updated",
       `${bizForm.name} • ${getPaymentSummary(bizForm.payment)}`
     );
-    notify("Saved business & payment settings live!");
+    notify("Saved business, venue & payment settings live!");
   }
 
   function applyTheme(themeObj) {
@@ -230,7 +204,7 @@ export default function OwnerDashboard({
     const next = { ...bizForm, theme: themeObj.id };
     setBizForm(next);
     onUpdateConfig(next);
-    logAction("Theme Changed", `#${themeObj.num} ${themeObj.name}`);
+    logOwnerAction("Theme Changed", `#${themeObj.num} ${themeObj.name}`);
     notify(`Switched palette to #${themeObj.num} ${themeObj.name}`);
   }
 
@@ -247,20 +221,19 @@ export default function OwnerDashboard({
       notify("Another active account already uses that PIN.");
       return;
     }
-    const next = [
+    onUpdateStaffAccounts([
       ...staffAccounts,
       {
         id: "st-" + Date.now(),
         name,
         role: "reception",
-        shift: newStaffShift.trim() || "Front Desk",
+        shift: newStaffShift.trim() || "Front Desk (Read-Only)",
         pin: pinVal,
         active: true,
       },
-    ];
-    onUpdateStaffAccounts(next);
-    logAction("Staff Added", `${name} (${newStaffShift.trim() || "Reception"})`);
-    notify(`Added Reception Staff: ${name}`);
+    ]);
+    logOwnerAction("Staff Added", `${name} (Read-Only)`);
+    notify(`Added Read-Only Reception Staff: ${name}`);
     setNewStaffName("");
     setNewStaffPin("");
   }
@@ -280,7 +253,7 @@ export default function OwnerDashboard({
     onUpdateStaffAccounts(
       staffAccounts.map((s) => (s.id === id ? { ...s, pin: clean } : s))
     );
-    logAction("PIN Changed", `Updated PIN for ${target?.name || "staff account"}`);
+    logOwnerAction("PIN Changed", `Updated PIN for ${target?.name || "staff account"}`);
     notify(`PIN updated for ${target?.name}`);
   }
 
@@ -291,10 +264,7 @@ export default function OwnerDashboard({
     onUpdateStaffAccounts(
       staffAccounts.map((s) => (s.id === id ? { ...s, active: !s.active } : s))
     );
-    logAction(
-      target.active ? "Staff Disabled" : "Staff Enabled",
-      target.name
-    );
+    logOwnerAction(target.active ? "Staff Disabled" : "Staff Enabled", target.name);
     notify(`${target.name}: ${target.active ? "Disabled" : "Enabled"}`);
   }
 
@@ -303,13 +273,25 @@ export default function OwnerDashboard({
     const target = staffAccounts.find((s) => s.id === id);
     if (!target || target.role === "owner") return;
     onUpdateStaffAccounts(staffAccounts.filter((s) => s.id !== id));
-    logAction("Staff Removed", target.name);
+    logOwnerAction("Staff Removed", target.name);
     notify(`Removed ${target.name}`);
   }
 
   function handleExportCsv() {
     if (!isOwner) return;
-    const header = ["Type", "ID", "Room", "Guest", "Phone", "Payment Method", "Payment Status", "Order/Stay Status", "M-Pesa Code", "Amount (KES)", "Time/Dates"];
+    const header = [
+      "Type",
+      "ID",
+      "Room",
+      "Guest",
+      "Phone",
+      "Payment Method",
+      "Payment Status",
+      "Order/Stay Status",
+      "M-Pesa Code",
+      "Amount (KES)",
+      "Time/Dates",
+    ];
     const rows = [
       ...orders.map((o) => [
         "Food Order",
@@ -346,7 +328,7 @@ export default function OwnerDashboard({
     a.download = `${config.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-sales.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    logAction("CSV Exported", `${rows.length} sales record(s)`);
+    logOwnerAction("CSV Exported", `${rows.length} sales record(s)`);
     notify("Downloaded sales CSV");
   }
 
@@ -365,7 +347,7 @@ export default function OwnerDashboard({
         <div className="text-center">
           <h2 className="text-xl font-bold text-ink">{config.name} — Staff Portal</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Choose your account to access role-based controls.
+            Only the <strong>Owner</strong> has write access. <strong>Reception Staff</strong> is strictly read-only.
           </p>
         </div>
 
@@ -392,10 +374,10 @@ export default function OwnerDashboard({
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                       s.role === "owner"
                         ? "bg-brand text-brand-ink"
-                        : "bg-mpesa/15 text-mpesa"
+                        : "bg-surface text-ink-muted border border-line"
                     }`}
                   >
-                    {s.role}
+                    {s.role === "owner" ? "Write" : "Read-Only"}
                   </span>
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">{s.shift}</div>
@@ -424,7 +406,7 @@ export default function OwnerDashboard({
             type="submit"
             className="min-h-[48px] w-full cursor-pointer rounded-xl bg-accent font-bold text-accent-ink shadow-sm transition hover:opacity-90"
           >
-            Sign In as {selectedObj?.role === "owner" ? "Owner" : "Reception Staff"}
+            Sign In ({selectedObj?.role === "owner" ? "Owner — Full Write" : "Staff — Read-Only"})
           </button>
         </form>
 
@@ -434,14 +416,14 @@ export default function OwnerDashboard({
             onClick={() => quickDemoLogin("reception")}
             className="min-h-[42px] cursor-pointer rounded-xl border border-line bg-surface-soft px-3 text-xs font-bold text-ink transition hover:opacity-85"
           >
-            Quick Demo: Reception Staff
+            Demo: Reception (Read-Only)
           </button>
           <button
             type="button"
             onClick={() => quickDemoLogin("owner")}
-            className="min-h-[42px] cursor-pointer rounded-xl border border-line bg-brand px-3 text-xs font-bold text-brand-ink transition hover:opacity-90"
+            className="min-h-[42px] cursor-pointer rounded-xl bg-brand px-3 text-xs font-bold text-brand-ink transition hover:opacity-90"
           >
-            Quick Demo: Owner
+            Demo: Owner (Full Write)
           </button>
         </div>
 
@@ -468,7 +450,6 @@ export default function OwnerDashboard({
     orders.filter((o) => o.paymentStatus !== "Paid").reduce((s, o) => s + o.totalKes, 0) +
     unpaidBookings.reduce((s, b) => s + b.totalKes, 0);
 
-  // Payment method breakdown (Owner Finance view)
   const revenueByMethod = [...paidOrders, ...paidBookings].reduce((acc, row) => {
     const key = row.paymentMethod || "Reception";
     acc[key] = (acc[key] || 0) + row.totalKes;
@@ -512,17 +493,31 @@ export default function OwnerDashboard({
         { id: "staff", label: "Staff & Access", badge: 0 },
       ]
     : [
-        { id: "queue", label: "Live Queue", badge: actionCount },
-        { id: "rooms", label: "Rooms", badge: unpaidBookings.length },
-        { id: "menu", label: `Stock (${menu.filter((m) => m.available).length}/${menu.length})`, badge: 0 },
+        { id: "queue", label: "Live Queue (View)", badge: actionCount },
+        { id: "rooms", label: "Rooms (View)", badge: unpaidBookings.length },
+        { id: "menu", label: `Menu (${menu.filter((m) => m.available).length}/${menu.length})`, badge: 0 },
         { id: "qr", label: "QR Cards", badge: 0 },
       ];
 
   return (
     <div className="space-y-6">
       {toast && (
-        <div className="no-print sticky top-3 z-30 flex items-center gap-2 rounded-2xl bg-mpesa px-4 py-3 text-sm font-bold text-white shadow-lg">
+        <div className="no-print fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-2xl bg-mpesa px-5 py-3 text-sm font-bold text-white shadow-xl">
           <span>✓</span> <span>{toast}</span>
+        </div>
+      )}
+
+      {/* STRICT READ-ONLY BANNER FOR RECEPTION STAFF */}
+      {!isOwner && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-xs text-ink sm:text-sm">
+          <div>
+            <strong>Read-Only Mode ({currentUser.name}):</strong> You can monitor orders, bookings,
+            room status, menu availability, and print QR cards. <strong>Only the Owner</strong> can
+            edit, update, approve payments, or write records.
+          </div>
+          <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold uppercase text-accent">
+            No Write Access
+          </span>
         </div>
       )}
 
@@ -537,10 +532,12 @@ export default function OwnerDashboard({
               </span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  isOwner ? "bg-brand text-brand-ink" : "bg-accent/15 text-accent"
+                  isOwner
+                    ? "bg-brand text-brand-ink"
+                    : "border border-line bg-surface-soft text-ink-muted"
                 }`}
               >
-                {isOwner ? "Owner Mode" : "Reception Staff"} • {currentUser.name}
+                {isOwner ? "Owner • Read & Write" : "Reception Staff • Read-Only"}
               </span>
             </div>
             <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
@@ -554,7 +551,7 @@ export default function OwnerDashboard({
               type="button"
               onClick={() => {
                 onEnableChime(unlockOrderChime());
-                notify("Order chime enabled");
+                notify("Browser alert chime enabled");
               }}
               className={`min-h-[40px] cursor-pointer rounded-xl px-3.5 text-xs font-bold transition ${
                 chimeReady
@@ -564,22 +561,26 @@ export default function OwnerDashboard({
             >
               {chimeReady ? "🔔 Chime On" : "🔇 Chime"}
             </button>
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSimulateOrder();
+                  logOwnerAction("Test Order Simulated", "Sample Room 104 order");
+                  setSection("queue");
+                  setQueueFilter("active");
+                  notify("Incoming test order simulated!");
+                }}
+                className="min-h-[40px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink shadow-xs transition hover:opacity-90"
+              >
+                + Simulate Order
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => {
-                onSimulateOrder();
-                logAction("Test Order Simulated", "Sample Room 104 order");
-                setSection("queue");
-                setQueueFilter("active");
-                notify("Incoming test order simulated!");
-              }}
-              className="min-h-[40px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink shadow-xs transition hover:opacity-90"
-            >
-              + Simulate Order
-            </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
+              onClick={handleSwitchUser}
               className="min-h-[40px] cursor-pointer rounded-xl border border-line bg-surface-soft px-3.5 text-xs font-bold text-ink hover:opacity-85"
             >
               Switch User
@@ -587,7 +588,7 @@ export default function OwnerDashboard({
           </div>
         </div>
 
-        {/* KPI BAR (Financial totals hidden from Reception Staff) */}
+        {/* KPI BAR */}
         <div className={`grid grid-cols-2 gap-3 ${isOwner ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           <div
             className={`rounded-2xl border p-4 ${
@@ -622,7 +623,7 @@ export default function OwnerDashboard({
                 ? `KES ${unpaidAmount.toLocaleString()}`
                 : orders.filter((o) => o.paymentStatus !== "Paid").length + unpaidBookings.length}
             </div>
-            <div className="text-[11px] text-ink-muted">Awaiting verification</div>
+            <div className="text-[11px] text-ink-muted">Awaiting Owner verification</div>
           </div>
 
           <div className="rounded-2xl border border-line bg-surface-soft p-4">
@@ -664,7 +665,7 @@ export default function OwnerDashboard({
         ))}
       </nav>
 
-      {/* ==================== TAB 1: LIVE QUEUE (OWNER + RECEPTION) ==================== */}
+      {/* ==================== TAB 1: LIVE QUEUE ==================== */}
       {section === "queue" && (
         <div className="no-print space-y-5">
           <div className="flex flex-wrap gap-2">
@@ -693,17 +694,19 @@ export default function OwnerDashboard({
             {filteredOrders.length === 0 ? (
               <div className="mt-4 rounded-2xl border border-dashed border-line bg-surface-soft/50 py-10 text-center">
                 <p className="text-sm text-ink-muted">No orders in this filter.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSimulateOrder();
-                    logAction("Test Order Simulated", "Sample Room 104 order");
-                    notify("Sample order created");
-                  }}
-                  className="mt-3 min-h-[40px] cursor-pointer rounded-xl bg-accent px-4 text-xs font-bold text-accent-ink"
-                >
-                  + Simulate Guest Order
-                </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSimulateOrder();
+                      logOwnerAction("Test Order Simulated", "Sample Room 104 order");
+                      notify("Sample order created");
+                    }}
+                    className="mt-3 min-h-[40px] cursor-pointer rounded-xl bg-accent px-4 text-xs font-bold text-accent-ink"
+                  >
+                    + Simulate Guest Order
+                  </button>
+                )}
               </div>
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -715,7 +718,7 @@ export default function OwnerDashboard({
                       ? "Delivered"
                       : null;
                   const waPhone = formatKeWhatsApp(o.phone);
-                  const waMsg = `Hello ${o.customerName}, your ${config.name} order ${o.id} (Room ${o.room}) is now ${o.orderStatus}.`;
+                  const waMsg = `Hello ${o.customerName}, your ${config.name} order ${o.id} (Room ${o.room}) status is: ${o.orderStatus}.`;
 
                   return (
                     <article
@@ -782,43 +785,47 @@ export default function OwnerDashboard({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                        {nextStatus ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onUpdateOrder(o.id, { orderStatus: nextStatus });
-                              logAction("Order Status", `${o.id} → ${nextStatus}`);
-                              notify(`${o.id} marked ${nextStatus}`);
-                            }}
-                            className="min-h-[40px] flex-1 cursor-pointer rounded-xl bg-accent px-3 text-xs font-bold text-accent-ink transition hover:opacity-90"
-                          >
-                            {nextStatus === "Preparing" ? "Accept & Prepare →" : "Mark Delivered ✓"}
-                          </button>
-                        ) : (
-                          <span className="px-2 text-xs font-bold text-mpesa">✓ Delivered</span>
-                        )}
+                        {isOwner ? (
+                          <>
+                            {nextStatus ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateOrder(o.id, { orderStatus: nextStatus });
+                                  logOwnerAction("Order Status", `${o.id} → ${nextStatus}`);
+                                  notify(`${o.id} marked ${nextStatus}`);
+                                }}
+                                className="min-h-[40px] flex-1 cursor-pointer rounded-xl bg-accent px-3 text-xs font-bold text-accent-ink transition hover:opacity-90"
+                              >
+                                {nextStatus === "Preparing"
+                                  ? "Accept & Prepare →"
+                                  : "Mark Delivered ✓"}
+                              </button>
+                            ) : (
+                              <span className="px-2 text-xs font-bold text-mpesa">✓ Delivered</span>
+                            )}
 
-                        {o.paymentStatus === "Paid" && !isOwner ? (
-                          <span className="rounded-xl bg-mpesa/15 px-3 py-2 text-xs font-bold text-mpesa">
-                            ✓ Paid (Verified)
-                          </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextPay = o.paymentStatus === "Paid" ? "Unpaid" : "Paid";
+                                onUpdateOrder(o.id, { paymentStatus: nextPay });
+                                logOwnerAction("Order Payment", `${o.id} → ${nextPay}`);
+                                notify(`${o.id} marked ${nextPay}`);
+                              }}
+                              className={`min-h-[40px] cursor-pointer rounded-xl px-3 text-xs font-bold transition ${
+                                o.paymentStatus === "Paid"
+                                  ? "bg-mpesa text-white"
+                                  : "border border-line bg-surface text-ink"
+                              }`}
+                            >
+                              {o.paymentStatus === "Paid" ? "Undo Paid" : "Verify Paid"}
+                            </button>
+                          </>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextPay = o.paymentStatus === "Paid" ? "Unpaid" : "Paid";
-                              onUpdateOrder(o.id, { paymentStatus: nextPay });
-                              logAction("Order Payment", `${o.id} → ${nextPay}`);
-                              notify(`${o.id} marked ${nextPay}`);
-                            }}
-                            className={`min-h-[40px] cursor-pointer rounded-xl px-3 text-xs font-bold transition ${
-                              o.paymentStatus === "Paid"
-                                ? "bg-mpesa text-white"
-                                : "border border-line bg-surface text-ink"
-                            }`}
-                          >
-                            {o.paymentStatus === "Paid" ? "Undo Paid" : "Verify Paid"}
-                          </button>
+                          <span className="flex-1 text-xs font-semibold text-ink-muted">
+                            View only • Owner updates status & payments
+                          </span>
                         )}
 
                         {waPhone && (
@@ -866,20 +873,36 @@ export default function OwnerDashboard({
                         </div>
                         {r.details && <div className="mt-1 text-xs text-ink-muted">{r.details}</div>}
                       </div>
-                      {nextHk ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onUpdateRequestStatus(r.id, nextHk);
-                            logAction("Housekeeping", `Room ${r.room} ${r.service} → ${nextHk}`);
-                            notify(`Room ${r.room}: ${nextHk}`);
-                          }}
-                          className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink"
-                        >
-                          {nextHk === "In Progress" ? "Dispatch →" : "Mark Done ✓"}
-                        </button>
+
+                      {isOwner ? (
+                        nextHk ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateRequestStatus(r.id, nextHk);
+                              logOwnerAction(
+                                "Housekeeping",
+                                `Room ${r.room} ${r.service} → ${nextHk}`
+                              );
+                              notify(`Room ${r.room}: ${nextHk}`);
+                            }}
+                            className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink"
+                          >
+                            {nextHk === "In Progress" ? "Dispatch →" : "Mark Done ✓"}
+                          </button>
+                        ) : (
+                          <span className="text-xs font-bold text-mpesa">✓ Done</span>
+                        )
                       ) : (
-                        <span className="text-xs font-bold text-mpesa">✓ Done</span>
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-bold ${
+                            r.status === "Done"
+                              ? "bg-mpesa/15 text-mpesa"
+                              : "bg-accent/15 text-accent"
+                          }`}
+                        >
+                          {r.status}
+                        </span>
                       )}
                     </div>
                   );
@@ -890,7 +913,7 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* ==================== TAB 2: ROOMS (BOTH STATUS; OWNER CRUD) ==================== */}
+      {/* ==================== TAB 2: ROOMS ==================== */}
       {section === "rooms" && (
         <div className="no-print space-y-6">
           {isOwner && (
@@ -938,7 +961,9 @@ export default function OwnerDashboard({
           )}
 
           <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-            <h3 className="text-lg font-bold text-ink">Live Room Status Board</h3>
+            <h3 className="text-lg font-bold text-ink">
+              {isOwner ? "Live Room Status Board" : "Room Status Board (Read-Only)"}
+            </h3>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {rooms.map((r) => (
                 <div
@@ -967,7 +992,10 @@ export default function OwnerDashboard({
                           onClick={() => {
                             const next = Math.max(500, r.pricePerNight - 200);
                             onUpdateRoomPrice(r.id, next);
-                            logAction("Room Rate", `Room ${r.roomNumber} → KES ${next.toLocaleString()}`);
+                            logOwnerAction(
+                              "Room Rate",
+                              `Room ${r.roomNumber} → KES ${next.toLocaleString()}`
+                            );
                           }}
                           className="h-6 w-6 cursor-pointer rounded bg-surface-soft font-bold text-ink"
                         >
@@ -981,7 +1009,10 @@ export default function OwnerDashboard({
                           onClick={() => {
                             const next = r.pricePerNight + 200;
                             onUpdateRoomPrice(r.id, next);
-                            logAction("Room Rate", `Room ${r.roomNumber} → KES ${next.toLocaleString()}`);
+                            logOwnerAction(
+                              "Room Rate",
+                              `Room ${r.roomNumber} → KES ${next.toLocaleString()}`
+                            );
                           }}
                           className="h-6 w-6 cursor-pointer rounded bg-surface-soft font-bold text-ink"
                         >
@@ -995,39 +1026,41 @@ export default function OwnerDashboard({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {["Available", "Occupied", "Cleaning"].map((st) => (
+                  {isOwner && (
+                    <>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {["Available", "Occupied", "Cleaning"].map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => {
+                              onUpdateRoomStatus(r.id, st);
+                              logOwnerAction("Room Status", `Room ${r.roomNumber} → ${st}`);
+                              notify(`Room ${r.roomNumber} → ${st}`);
+                            }}
+                            className={`min-h-[34px] cursor-pointer rounded-lg text-[11px] font-bold transition ${
+                              r.status === st
+                                ? "bg-brand text-brand-ink"
+                                : "border border-line bg-surface text-ink-muted"
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+
                       <button
-                        key={st}
                         type="button"
                         onClick={() => {
-                          onUpdateRoomStatus(r.id, st);
-                          logAction("Room Status", `Room ${r.roomNumber} → ${st}`);
-                          notify(`Room ${r.roomNumber} → ${st}`);
+                          onDeleteRoom(r.id);
+                          logOwnerAction("Room Removed", `Room ${r.roomNumber}`);
+                          notify(`Removed Room ${r.roomNumber}`);
                         }}
-                        className={`min-h-[34px] cursor-pointer rounded-lg text-[11px] font-bold transition ${
-                          r.status === st
-                            ? "bg-brand text-brand-ink"
-                            : "border border-line bg-surface text-ink-muted"
-                        }`}
+                        className="w-full cursor-pointer rounded-lg border border-red-500/30 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/10"
                       >
-                        {st}
+                        Remove Room
                       </button>
-                    ))}
-                  </div>
-
-                  {isOwner && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDeleteRoom(r.id);
-                        logAction("Room Removed", `Room ${r.roomNumber}`);
-                        notify(`Removed Room ${r.roomNumber}`);
-                      }}
-                      className="w-full cursor-pointer rounded-lg border border-red-500/30 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/10"
-                    >
-                      Remove Room
-                    </button>
+                    </>
                   )}
                 </div>
               ))}
@@ -1037,9 +1070,7 @@ export default function OwnerDashboard({
           <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
             <h3 className="text-lg font-bold text-ink">Room Reservations ({bookings.length})</h3>
             {bookings.length === 0 ? (
-              <p className="mt-2 text-sm text-ink-muted">
-                No reservations yet. Test booking dates inside Guest View → Rooms.
-              </p>
+              <p className="mt-2 text-sm text-ink-muted">No reservations yet.</p>
             ) : (
               <div className="mt-4 space-y-3">
                 {bookings.map((b) => (
@@ -1057,18 +1088,15 @@ export default function OwnerDashboard({
                         {b.mpesaCode ? ` • Code: ${b.mpesaCode}` : ""}
                       </div>
                     </div>
-                    <div className="flex gap-2">
-                      {b.paymentStatus === "Paid" && !isOwner ? (
-                        <span className="rounded-xl bg-mpesa/15 px-3 py-2 text-xs font-bold text-mpesa">
-                          ✓ Paid
-                        </span>
-                      ) : (
+
+                    {isOwner ? (
+                      <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             const next = b.paymentStatus === "Paid" ? "Unpaid" : "Paid";
                             onUpdateBookingPayment(b.id, next);
-                            logAction("Booking Payment", `${b.id} → ${next}`);
+                            logOwnerAction("Booking Payment", `${b.id} → ${next}`);
                             notify(`Booking ${b.id} marked ${next}`);
                           }}
                           className={`min-h-[38px] cursor-pointer rounded-xl px-3.5 text-xs font-bold ${
@@ -1079,21 +1107,31 @@ export default function OwnerDashboard({
                         >
                           {b.paymentStatus === "Paid" ? "Undo Paid" : "Mark Paid"}
                         </button>
-                      )}
-                      {isOwner && b.paymentStatus !== "Cancelled" && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onUpdateBookingPayment(b.id, "Cancelled");
-                            logAction("Booking Cancelled", `${b.id} (Room ${b.roomNumber})`);
-                            notify(`Booking ${b.id} cancelled`);
-                          }}
-                          className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
+                        {b.paymentStatus !== "Cancelled" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateBookingPayment(b.id, "Cancelled");
+                              logOwnerAction("Booking Cancelled", `${b.id} (Room ${b.roomNumber})`);
+                              notify(`Booking ${b.id} cancelled`);
+                            }}
+                            className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                          b.paymentStatus === "Paid"
+                            ? "bg-mpesa/15 text-mpesa"
+                            : "bg-accent/15 text-accent"
+                        }`}
+                      >
+                        {b.paymentStatus}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1102,12 +1140,14 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* ==================== TAB 3: MENU (RECEPTION: STOCK ONLY; OWNER: FULL CRUD) ==================== */}
+      {/* ==================== TAB 3: MENU ==================== */}
       {section === "menu" && (
         <div className="no-print space-y-6">
           {isOwner && (
             <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-              <h3 className="text-lg font-bold text-ink">Add Daily Special / Menu Item (Owner Only)</h3>
+              <h3 className="text-lg font-bold text-ink">
+                Add Daily Special / Menu Item (Owner Only)
+              </h3>
               <form
                 onSubmit={handleAddDish}
                 className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12"
@@ -1152,11 +1192,11 @@ export default function OwnerDashboard({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-ink">
-                  {isOwner ? "Menu Stock & Live Prices" : "Menu Availability (Stock Toggle)"}
+                  {isOwner ? "Menu Stock & Live Prices" : "Menu & Stock (Read-Only)"}
                 </h3>
                 {!isOwner && (
                   <p className="text-xs text-ink-muted">
-                    Only the Owner can change prices or add/remove dishes.
+                    View-only list. Only the Owner can toggle stock or edit menu items.
                   </p>
                 )}
               </div>
@@ -1184,15 +1224,18 @@ export default function OwnerDashboard({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {isOwner && (
+                  {isOwner ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
                         <button
                           type="button"
                           onClick={() => {
                             const next = Math.max(50, item.price - 50);
                             onUpdateMenuPrice(item.id, next);
-                            logAction("Menu Price", `${item.name} → KES ${next.toLocaleString()}`);
+                            logOwnerAction(
+                              "Menu Price",
+                              `${item.name} → KES ${next.toLocaleString()}`
+                            );
                           }}
                           className="h-8 w-8 cursor-pointer rounded-lg bg-surface-soft font-bold text-ink"
                         >
@@ -1206,48 +1249,59 @@ export default function OwnerDashboard({
                           onClick={() => {
                             const next = item.price + 50;
                             onUpdateMenuPrice(item.id, next);
-                            logAction("Menu Price", `${item.name} → KES ${next.toLocaleString()}`);
+                            logOwnerAction(
+                              "Menu Price",
+                              `${item.name} → KES ${next.toLocaleString()}`
+                            );
                           }}
                           className="h-8 w-8 cursor-pointer rounded-lg bg-surface-soft font-bold text-ink"
                         >
                           +
                         </button>
                       </div>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onToggleMenuStock(item.id);
-                        logAction(
-                          "Menu Stock",
-                          `${item.name} → ${item.available ? "Sold Out" : "In Stock"}`
-                        );
-                        notify(`${item.name}: ${item.available ? "Sold Out" : "In Stock"}`);
-                      }}
-                      className={`min-h-[38px] cursor-pointer rounded-full px-3.5 text-xs font-bold ${
-                        item.available
-                          ? "bg-mpesa/15 text-mpesa"
-                          : "bg-red-500/15 text-red-600"
-                      }`}
-                    >
-                      {item.available ? "● In Stock" : "○ Sold Out"}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleMenuStock(item.id);
+                          logOwnerAction(
+                            "Menu Stock",
+                            `${item.name} → ${item.available ? "Sold Out" : "In Stock"}`
+                          );
+                          notify(`${item.name}: ${item.available ? "Sold Out" : "In Stock"}`);
+                        }}
+                        className={`min-h-[38px] cursor-pointer rounded-full px-3.5 text-xs font-bold ${
+                          item.available
+                            ? "bg-mpesa/15 text-mpesa"
+                            : "bg-red-500/15 text-red-600"
+                        }`}
+                      >
+                        {item.available ? "● In Stock" : "○ Sold Out"}
+                      </button>
 
-                    {isOwner && (
                       <button
                         type="button"
                         onClick={() => {
                           onDeleteMenuItem(item.id);
-                          logAction("Menu Removed", item.name);
+                          logOwnerAction("Menu Removed", item.name);
                           notify(`Removed "${item.name}"`);
                         }}
                         className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-red-600"
                       >
                         Remove
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <span
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                        item.available
+                          ? "bg-mpesa/15 text-mpesa"
+                          : "bg-red-500/15 text-red-600"
+                      }`}
+                    >
+                      {item.available ? "● In Stock" : "○ Sold Out"}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -1255,7 +1309,7 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* ==================== TAB 4: PRINTABLE QR CARDS (BOTH ROLES) ==================== */}
+      {/* ==================== TAB 4: PRINTABLE QR CARDS (READ-ONLY PREVIEW) ==================== */}
       {section === "qr" && (
         <section className="printable-qr-section space-y-6 rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-8">
           <div className="no-print space-y-4">
@@ -1263,7 +1317,7 @@ export default function OwnerDashboard({
               <div>
                 <h3 className="text-lg font-bold text-ink">Bedside Room QR Tent Cards</h3>
                 <p className="text-sm text-ink-muted">
-                  Updates automatically when Owner changes the Business Name or Payment Details.
+                  Read-only preview & print — does not modify any room or business records.
                 </p>
               </div>
               <button
@@ -1296,7 +1350,7 @@ export default function OwnerDashboard({
               <input
                 value={qrRoom}
                 onChange={(e) => setQrRoom(e.target.value)}
-                placeholder="Custom Room / Table #"
+                placeholder="Preview Room / Table #"
                 className="min-h-[42px] w-44 rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
               />
               <button
@@ -1354,16 +1408,11 @@ export default function OwnerDashboard({
             </div>
 
             {Object.keys(revenueByMethod).length === 0 ? (
-              <p className="mt-4 text-sm text-ink-muted">
-                No verified paid transactions yet. Mark an order or booking as Paid to see the breakdown.
-              </p>
+              <p className="mt-4 text-sm text-ink-muted">No verified paid transactions yet.</p>
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {Object.entries(revenueByMethod).map(([method, amount]) => (
-                  <div
-                    key={method}
-                    className="rounded-2xl border border-line bg-surface-soft p-4"
-                  >
+                  <div key={method} className="rounded-2xl border border-line bg-surface-soft p-4">
                     <div className="text-xs font-semibold text-ink-muted">{method}</div>
                     <div className="mt-1 font-display text-xl font-extrabold tabular-nums text-mpesa">
                       KES {Number(amount).toLocaleString()}
@@ -1375,12 +1424,12 @@ export default function OwnerDashboard({
           </section>
 
           <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-            <h3 className="text-lg font-bold text-ink">Staff Activity Log ({auditLog.length})</h3>
+            <h3 className="text-lg font-bold text-ink">Owner Change Log ({auditLog.length})</h3>
             <p className="mt-1 text-xs text-ink-muted">
-              Tracks which role or staff member changed prices, verified payments, or updated rooms.
+              Only Owner accounts can write changes; Reception Staff accounts are read-only.
             </p>
             {auditLog.length === 0 ? (
-              <p className="mt-4 text-sm text-ink-muted">No staff actions recorded yet.</p>
+              <p className="mt-4 text-sm text-ink-muted">No Owner changes recorded yet.</p>
             ) : (
               <div className="mt-4 space-y-2">
                 {auditLog.slice(0, 25).map((entry) => (
@@ -1389,8 +1438,7 @@ export default function OwnerDashboard({
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-soft/60 px-3.5 py-2.5 text-xs"
                   >
                     <div>
-                      <span className="font-bold text-ink">{entry.actorName}</span>{" "}
-                      <span className="text-ink-muted">({entry.actorRole})</span> —{" "}
+                      <span className="font-bold text-ink">{entry.actorName}</span> —{" "}
                       <strong className="text-accent">{entry.action}:</strong>{" "}
                       <span className="text-ink">{entry.detail}</span>
                     </div>
@@ -1403,7 +1451,7 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* ==================== TAB 6: BUSINESS, PAYMENTS & THEMES (OWNER ONLY) ==================== */}
+      {/* ==================== TAB 6: BUSINESS, VENUE INFO, PAYMENTS & THEMES (OWNER ONLY) ==================== */}
       {isOwner && section === "settings" && (
         <div className="no-print space-y-6">
           <form
@@ -1411,9 +1459,9 @@ export default function OwnerDashboard({
             className="space-y-6 rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6"
           >
             <div>
-              <h3 className="text-lg font-bold text-ink">Business Identity & Contact</h3>
+              <h3 className="text-lg font-bold text-ink">Business Identity, Sticky Bar & Venue Info</h3>
               <p className="text-xs text-ink-muted">
-                Changes update the Guest Header, Menu, Wi-Fi tab, Footer, and QR Cards immediately.
+                Updates the Header, Sticky Wi-Fi Bar, Venue Highlights, Guest Menu, Footer, and QR Cards.
               </p>
             </div>
 
@@ -1467,13 +1515,65 @@ export default function OwnerDashboard({
                   className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
                 />
               </label>
+              <label className="block text-xs font-semibold text-ink-muted">
+                Wi-Fi Speed Label
+                <input
+                  value={bizForm.wifiSpeed}
+                  onChange={(e) => setBizForm({ ...bizForm, wifiSpeed: e.target.value })}
+                  placeholder="e.g., 50 Mbps"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-ink-muted">
+                Opening Hours
+                <input
+                  value={bizForm.openingHours}
+                  onChange={(e) => setBizForm({ ...bizForm, openingHours: e.target.value })}
+                  placeholder="e.g., Daily 6:30 AM – 11:00 PM"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-ink-muted">
+                Check-In / Check-Out Times
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  <input
+                    value={bizForm.checkInTime}
+                    onChange={(e) => setBizForm({ ...bizForm, checkInTime: e.target.value })}
+                    placeholder="In: 2:00 PM"
+                    className="min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
+                  />
+                  <input
+                    value={bizForm.checkOutTime}
+                    onChange={(e) => setBizForm({ ...bizForm, checkOutTime: e.target.value })}
+                    placeholder="Out: 10:00 AM"
+                    className="min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
+                  />
+                </div>
+              </label>
+              <label className="block text-xs font-semibold text-ink-muted">
+                Parking Note & Display Rating
+                <div className="mt-1 grid grid-cols-3 gap-2">
+                  <input
+                    value={bizForm.parkingNote}
+                    onChange={(e) => setBizForm({ ...bizForm, parkingNote: e.target.value })}
+                    placeholder="Free Parking"
+                    className="col-span-2 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
+                  />
+                  <input
+                    value={bizForm.rating}
+                    onChange={(e) => setBizForm({ ...bizForm, rating: e.target.value })}
+                    placeholder="4.8"
+                    className="min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink"
+                  />
+                </div>
+              </label>
             </div>
 
             <div className="space-y-4 border-t border-line pt-5">
               <div>
                 <h3 className="text-lg font-bold text-ink">Payment Methods & M-Pesa Type</h3>
                 <p className="text-xs text-ink-muted">
-                  Choose which options guests see at checkout and switch between Buy Goods Till and Paybill.
+                  Toggle guest payment options and switch between Buy Goods Till and Paybill.
                 </p>
               </div>
 
@@ -1537,7 +1637,9 @@ export default function OwnerDashboard({
                           payment: { ...bizForm.payment, mpesaNumber: e.target.value },
                         })
                       }
-                      placeholder={bizForm.payment.mpesaType === "paybill" ? "e.g., 522522" : "e.g., 514 820"}
+                      placeholder={
+                        bizForm.payment.mpesaType === "paybill" ? "e.g., 522522" : "e.g., 514 820"
+                      }
                       className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink"
                     />
                   </label>
@@ -1552,7 +1654,6 @@ export default function OwnerDashboard({
                           payment: { ...bizForm.payment, mpesaAccountName: e.target.value },
                         })
                       }
-                      placeholder="e.g., 123 RESTAURANT LTD"
                       className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink"
                     />
                   </label>
@@ -1568,7 +1669,6 @@ export default function OwnerDashboard({
                             payment: { ...bizForm.payment, mpesaAccountRef: e.target.value },
                           })
                         }
-                        placeholder="e.g., Room # or Guest Name"
                         className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink"
                       />
                     </label>
@@ -1629,9 +1729,6 @@ export default function OwnerDashboard({
             <h3 className="text-lg font-bold text-ink">
               Top 10 Restaurant 60-30-10 Color Palettes
             </h3>
-            <p className="mt-1 text-sm text-ink-muted">
-              Switch the entire Guest + Staff portal palette live for any client pitch.
-            </p>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {RESTAURANT_THEMES.map((t) => {
                 const active = (config.theme || "bistro") === t.id;
@@ -1691,14 +1788,32 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* ==================== TAB 7: STAFF ACCOUNTS & ACCESS (OWNER ONLY) ==================== */}
+      {/* ==================== TAB 7: STAFF & ACCESS (OWNER ONLY) ==================== */}
       {isOwner && section === "staff" && (
         <div className="no-print space-y-6">
           <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-            <h3 className="text-lg font-bold text-ink">Add Reception Staff Account</h3>
-            <p className="text-xs text-ink-muted">
-              Give each shift or receptionist their own PIN so the Activity Log tracks actions clearly.
-            </p>
+            <h3 className="text-lg font-bold text-ink">Role Access Policy</h3>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-brand/30 bg-surface-soft p-4 text-xs">
+                <strong className="text-sm text-ink">Owner / Manager (Read & Write)</strong>
+                <p className="mt-1 text-ink-muted">
+                  Full write access: update order/housekeeping/room status, verify payments, edit
+                  menu & room rates, change business name/payments/themes, export CSV, manage staff
+                  PINs, and reset demo data.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-line bg-surface-soft p-4 text-xs">
+                <strong className="text-sm text-ink">Reception Staff (Strictly Read-Only)</strong>
+                <p className="mt-1 text-ink-muted">
+                  Zero write access: can view live orders, reservations, room statuses, menu
+                  availability, hear alert chimes, click WhatsApp links, and print QR tent cards.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+            <h3 className="text-lg font-bold text-ink">Add Read-Only Reception Staff Account</h3>
             <form
               onSubmit={handleAddStaff}
               className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12"
@@ -1706,14 +1821,14 @@ export default function OwnerDashboard({
               <input
                 value={newStaffName}
                 onChange={(e) => setNewStaffName(e.target.value)}
-                placeholder="Name (e.g., Mary — Reception)"
+                placeholder="Name (e.g., Mary — Night Desk)"
                 required
                 className="min-h-[44px] rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink sm:col-span-4"
               />
               <input
                 value={newStaffShift}
                 onChange={(e) => setNewStaffShift(e.target.value)}
-                placeholder="Shift (e.g., Night Desk)"
+                placeholder="Shift label"
                 className="min-h-[44px] rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink sm:col-span-4"
               />
               <input
@@ -1770,10 +1885,12 @@ function StaffAccountRow({ account, onUpdatePin, onToggleActive, onRemove }) {
           <strong className="text-sm text-ink">{account.name}</strong>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-              account.role === "owner" ? "bg-brand text-brand-ink" : "bg-mpesa/15 text-mpesa"
+              account.role === "owner"
+                ? "bg-brand text-brand-ink"
+                : "border border-line bg-surface text-ink-muted"
             }`}
           >
-            {account.role}
+            {account.role === "owner" ? "Owner • Write" : "Staff • Read-Only"}
           </span>
           {!account.active && (
             <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-bold text-red-600">

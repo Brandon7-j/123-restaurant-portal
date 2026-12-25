@@ -12,11 +12,15 @@ import {
   saveStored,
 } from "./data/demoStore";
 import { playOrderChime } from "./lib/sound";
+import StickyInfoBar from "./components/StickyInfoBar";
+import VenueHighlights from "./components/VenueHighlights";
 import MenuTab from "./components/MenuTab";
 import RoomsTab from "./components/RoomsTab";
 import WifiTab from "./components/WifiTab";
 import HousekeepingTab from "./components/HousekeepingTab";
 import OwnerDashboard from "./components/OwnerDashboard";
+
+const SESSION_KEY = "r123_active_staff_session_v1";
 
 function readRoomParam() {
   const params = new URLSearchParams(window.location.search);
@@ -46,6 +50,24 @@ export default function App() {
     loadStored(STORAGE_KEYS.staff, DEFAULT_STAFF)
   );
   const [auditLog, setAuditLog] = useState(() => loadStored(STORAGE_KEYS.audit, []));
+  const [activeStaffId, setActiveStaffId] = useState(() => {
+    try {
+      return sessionStorage.getItem(SESSION_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const currentUser =
+    staffAccounts.find((s) => s.id === activeStaffId && s.active) || null;
+  const isOwnerSession = currentUser?.role === "owner";
+
+  useEffect(() => {
+    try {
+      if (activeStaffId) sessionStorage.setItem(SESSION_KEY, activeStaffId);
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch {}
+  }, [activeStaffId]);
 
   useEffect(() => {
     const validTheme = RESTAURANT_THEMES.some((t) => t.id === config.theme)
@@ -71,7 +93,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Live cross-tab sync (Guest <-> Reception Staff <-> Owner)
+  // Cross-tab live sync (Guest <-> Reception Staff <-> Owner)
   useEffect(() => {
     function onStorage(e) {
       if (e.key === STORAGE_KEYS.config) {
@@ -92,13 +114,24 @@ export default function App() {
         playOrderChime();
       }
       if (e.key === STORAGE_KEYS.dnd) setDndRooms(loadStored(STORAGE_KEYS.dnd, {}));
-      if (e.key === STORAGE_KEYS.staff) setStaffAccounts(loadStored(STORAGE_KEYS.staff, DEFAULT_STAFF));
+      if (e.key === STORAGE_KEYS.staff) {
+        setStaffAccounts(loadStored(STORAGE_KEYS.staff, DEFAULT_STAFF));
+      }
       if (e.key === STORAGE_KEYS.audit) setAuditLog(loadStored(STORAGE_KEYS.audit, []));
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  // Defense-in-depth wrapper: blocks Staff Portal writes unless signed in as Owner
+  function ownerOnly(fn) {
+    return (...args) => {
+      if (!isOwnerSession) return;
+      return fn(...args);
+    };
+  }
+
+  // Public Guest submission handlers (used only in Guest View)
   function handlePlaceOrder(order) {
     setOrders((prev) => [order, ...prev]);
     playOrderChime();
@@ -171,11 +204,15 @@ export default function App() {
   const pendingCount =
     orders.filter((o) => o.orderStatus !== "Delivered").length +
     requests.filter((r) => r.status !== "Done").length;
+  const activeRoomOrders = orders.filter(
+    (o) => o.room === room && o.orderStatus !== "Delivered"
+  ).length;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas text-ink">
-      <header className="no-print w-full bg-brand text-brand-ink shadow-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 lg:px-8">
+      {/* FULL-BLEED BRAND HEADER (scrolls out of view so StickyInfoBar takes over) */}
+      <header className="no-print w-full bg-brand text-brand-ink">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-white/25 bg-accent font-display text-sm font-extrabold tracking-wider text-accent-ink shadow-sm">
               {config.name.slice(0, 3).toUpperCase()}
@@ -190,43 +227,31 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!adminView && (
-              <label className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-brand-ink">
-                <span>Room</span>
-                <select
-                  value={room}
-                  onChange={(e) => setRoom(e.target.value)}
-                  className="cursor-pointer bg-transparent font-bold text-brand-ink focus:outline-none"
-                >
-                  {!roomNumbers.includes(room) && (
-                    <option value={room} className="text-stone-900">
-                      {room}
-                    </option>
-                  )}
-                  {roomNumbers.map((r) => (
-                    <option key={r} value={r} className="text-stone-900">
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                window.location.hash = adminView ? "" : "#/admin";
-              }}
-              className="min-h-[42px] cursor-pointer rounded-xl border border-white/25 bg-white/15 px-4 text-sm font-bold text-brand-ink transition hover:bg-white/25"
-            >
-              {adminView
-                ? "← Guest View"
-                : `Staff Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.hash = adminView ? "" : "#/admin";
+            }}
+            className="min-h-[42px] cursor-pointer rounded-xl border border-white/25 bg-white/15 px-4 text-sm font-bold text-brand-ink transition hover:bg-white/25"
+          >
+            {adminView
+              ? "← Guest View"
+              : `Staff Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
+          </button>
         </div>
       </header>
+
+      {/* STICKY INLINE DETAIL BAR (WI-FI, QR, M-PESA, HOURS, ROOM/ROLE & WHATSAPP) */}
+      <StickyInfoBar
+        config={config}
+        room={room}
+        roomNumbers={roomNumbers}
+        onChangeRoom={setRoom}
+        adminView={adminView}
+        currentUser={currentUser}
+        activeRoomOrders={activeRoomOrders}
+        onJumpToMenu={() => setTab("menu")}
+      />
 
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {adminView ? (
@@ -241,44 +266,51 @@ export default function App() {
               dndRooms={dndRooms}
               staffAccounts={staffAccounts}
               auditLog={auditLog}
+              currentUser={currentUser}
+              onSelectUser={setActiveStaffId}
+              onSignOut={() => setActiveStaffId("")}
               chimeReady={chimeReady}
               onEnableChime={setChimeReady}
-              onUpdateConfig={setConfig}
-              onUpdateOrder={(id, patch) =>
+              onUpdateConfig={ownerOnly(setConfig)}
+              onUpdateOrder={ownerOnly((id, patch) =>
                 setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)))
-              }
-              onUpdateBookingPayment={(id, paymentStatus) =>
+              )}
+              onUpdateBookingPayment={ownerOnly((id, paymentStatus) =>
                 setBookings((prev) =>
                   prev.map((b) => (b.id === id ? { ...b, paymentStatus } : b))
                 )
-              }
-              onUpdateRequestStatus={(id, status) =>
+              )}
+              onUpdateRequestStatus={ownerOnly((id, status) =>
                 setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
-              }
-              onToggleMenuStock={(id) =>
+              )}
+              onToggleMenuStock={ownerOnly((id) =>
                 setMenu((prev) =>
                   prev.map((m) => (m.id === id ? { ...m, available: !m.available } : m))
                 )
-              }
-              onAddMenuItem={(item) => setMenu((prev) => [item, ...prev])}
-              onUpdateMenuPrice={(id, price) =>
+              )}
+              onAddMenuItem={ownerOnly((item) => setMenu((prev) => [item, ...prev]))}
+              onUpdateMenuPrice={ownerOnly((id, price) =>
                 setMenu((prev) => prev.map((m) => (m.id === id ? { ...m, price } : m)))
-              }
-              onDeleteMenuItem={(id) => setMenu((prev) => prev.filter((m) => m.id !== id))}
-              onAddRoom={(r) => setRooms((prev) => [...prev, r])}
-              onUpdateRoomPrice={(id, pricePerNight) =>
+              )}
+              onDeleteMenuItem={ownerOnly((id) =>
+                setMenu((prev) => prev.filter((m) => m.id !== id))
+              )}
+              onAddRoom={ownerOnly((r) => setRooms((prev) => [...prev, r]))}
+              onUpdateRoomPrice={ownerOnly((id, pricePerNight) =>
                 setRooms((prev) =>
                   prev.map((r) => (r.id === id ? { ...r, pricePerNight } : r))
                 )
-              }
-              onDeleteRoom={(id) => setRooms((prev) => prev.filter((r) => r.id !== id))}
-              onUpdateRoomStatus={(id, status) =>
+              )}
+              onDeleteRoom={ownerOnly((id) =>
+                setRooms((prev) => prev.filter((r) => r.id !== id))
+              )}
+              onUpdateRoomStatus={ownerOnly((id, status) =>
                 setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
-              }
-              onUpdateStaffAccounts={setStaffAccounts}
-              onAddAudit={handleAddAudit}
-              onSimulateOrder={handleSimulateOrder}
-              onResetDemo={handleResetDemo}
+              )}
+              onUpdateStaffAccounts={ownerOnly(setStaffAccounts)}
+              onAddAudit={ownerOnly(handleAddAudit)}
+              onSimulateOrder={ownerOnly(handleSimulateOrder)}
+              onResetDemo={ownerOnly(handleResetDemo)}
             />
           </main>
         ) : (
@@ -334,6 +366,8 @@ export default function App() {
                 />
               )}
             </main>
+
+            <VenueHighlights config={config} room={room} onGoTab={setTab} />
           </div>
         )}
       </div>
@@ -341,7 +375,7 @@ export default function App() {
       <footer className="no-print mt-auto w-full border-t border-line bg-surface/70 py-5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-ink-muted sm:px-6 lg:px-8">
           <span>
-            <strong>{config.name}</strong> • {config.location}
+            <strong>{config.name}</strong> • {config.location} • {config.openingHours}
           </span>
           <span>{getPaymentSummary(config.payment)}</span>
         </div>

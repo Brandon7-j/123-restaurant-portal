@@ -31,6 +31,12 @@ export const DEFAULT_CONFIG = {
   wifiSsid: "123Restaurant_Guest_WiFi",
   wifiPass: "123Guest2026!",
   wifiSecurity: "WPA",
+  wifiSpeed: "50 Mbps",
+  openingHours: "Daily 6:30 AM – 11:00 PM",
+  checkInTime: "2:00 PM",
+  checkOutTime: "10:00 AM",
+  parkingNote: "Free Secure Parking",
+  rating: "4.8",
   whatsappPhone: "254700000000",
   payment: {
     mpesaEnabled: true,
@@ -50,7 +56,7 @@ export const DEFAULT_STAFF = [
     id: "st-owner",
     name: "Owner / Manager",
     role: "owner",
-    shift: "Full Control",
+    shift: "Full Read & Write",
     pin: "1234",
     active: true,
   },
@@ -58,7 +64,7 @@ export const DEFAULT_STAFF = [
     id: "st-rec-1",
     name: "Reception Staff",
     role: "reception",
-    shift: "Front Desk (Day)",
+    shift: "Front Desk (Read-Only)",
     pin: "2222",
     active: true,
   },
@@ -174,6 +180,13 @@ export const HOUSEKEEPING_OPTIONS = [
   { id: "water_heater", icon: "🚿", label: "Hot Shower / Maintenance", eta: "15 mins" },
   { id: "wakeup", icon: "⏰", label: "Morning Wake-Up Call", eta: "Scheduled" },
 ];
+
+export function formatKeWhatsApp(rawPhone) {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  if (/^0[17]\d{8}$/.test(digits)) return "254" + digits.slice(1);
+  if (/^254[17]\d{8}$/.test(digits)) return digits;
+  return "";
+}
 
 export function mergeConfig(raw) {
   const safe = raw && typeof raw === "object" ? raw : {};
