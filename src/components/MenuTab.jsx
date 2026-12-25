@@ -300,7 +300,7 @@ export default function MenuTab({
         )}
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-20 lg:col-span-4">
+      <aside className="space-y-4 lg:sticky lg:top-52 lg:col-span-4">
         {notice && (
           <div className="rounded-2xl bg-mpesa px-4 py-3 text-sm font-semibold text-white shadow-md">
             ✓ {notice}

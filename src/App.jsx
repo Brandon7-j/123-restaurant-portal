@@ -68,7 +68,6 @@ export default function App() {
     }
   });
 
-  // Track known IDs so cross-tab storage chime ONLY rings on genuinely new submissions
   const seenOrderIds = useRef(new Set(orders.map((o) => o.id)));
   const seenBookingIds = useRef(new Set(bookings.map((b) => b.id)));
   const seenRequestIds = useRef(new Set(requests.map((r) => r.id)));
@@ -160,6 +159,11 @@ export default function App() {
       if (!isOwnerSession) return;
       return fn(...args);
     };
+  }
+
+  function handleSwitchTab(nextTab) {
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handlePlaceOrder(order) {
@@ -265,48 +269,79 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas text-ink">
-      <header className="no-print w-full bg-brand text-brand-ink">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3.5">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-white/25 bg-accent font-display text-sm font-extrabold tracking-wider text-accent-ink shadow-sm">
-              {config.name.slice(0, 3).toUpperCase()}
+      {/* UNIFIED STICKY TOP STACK: HEADER + WI-FI INFO BAR + GUEST TABS */}
+      <div className="no-print sticky top-0 z-40 w-full shadow-sm">
+        <header className="w-full bg-brand text-brand-ink">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-3.5 lg:px-8">
+            <div className="flex items-center gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/25 bg-accent font-display text-xs font-extrabold tracking-wider text-accent-ink shadow-sm sm:h-11 sm:w-11 sm:text-sm">
+                {config.name.slice(0, 3).toUpperCase()}
+              </div>
+              <div>
+                <h1 className="text-lg font-extrabold tracking-tight text-brand-ink sm:text-2xl">
+                  {config.name}
+                </h1>
+                <p className="text-[11px] text-brand-ink/80 sm:text-xs">
+                  {config.tagline} • {config.location}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight text-brand-ink sm:text-2xl">
-                {config.name}
-              </h1>
-              <p className="text-xs text-brand-ink/80 sm:text-sm">
-                {config.tagline} • {config.location}
-              </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                window.location.hash = adminView ? "" : "#/admin";
+              }}
+              className="min-h-[38px] cursor-pointer rounded-xl border border-white/25 bg-white/15 px-3.5 text-xs font-bold text-brand-ink transition hover:bg-white/25 sm:min-h-[42px] sm:px-4 sm:text-sm"
+            >
+              {adminView
+                ? "← Guest View"
+                : `Staff Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
+            </button>
+          </div>
+        </header>
+
+        <StickyInfoBar
+          config={config}
+          room={room}
+          roomNumbers={roomNumbers}
+          onChangeRoom={setRoom}
+          adminView={adminView}
+          currentUser={currentUser}
+          activeRoomOrders={activeRoomOrders}
+          onJumpToMenu={() => handleSwitchTab("menu")}
+        />
+
+        {!adminView && (
+          <div className="w-full border-b border-line bg-canvas/95 backdrop-blur-md">
+            <div className="mx-auto max-w-6xl px-4 py-2 sm:px-6 lg:px-8">
+              <nav className="grid grid-cols-4 gap-1.5 rounded-2xl border border-line bg-surface p-1.5 shadow-xs">
+                {[
+                  { id: "menu", label: "Menu" },
+                  { id: "rooms", label: "Rooms" },
+                  { id: "wifi", label: "Wi-Fi" },
+                  { id: "housekeeping", label: "Service" },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleSwitchTab(t.id)}
+                    className={`min-h-[40px] cursor-pointer rounded-xl text-xs font-bold transition sm:min-h-[42px] sm:text-sm ${
+                      tab === t.id
+                        ? "bg-brand text-brand-ink shadow-xs"
+                        : "text-ink-muted hover:bg-surface-soft hover:text-ink"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </nav>
             </div>
           </div>
+        )}
+      </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              window.location.hash = adminView ? "" : "#/admin";
-            }}
-            className="min-h-[42px] cursor-pointer rounded-xl border border-white/25 bg-white/15 px-4 text-sm font-bold text-brand-ink transition hover:bg-white/25"
-          >
-            {adminView
-              ? "← Guest View"
-              : `Staff Portal${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
-          </button>
-        </div>
-      </header>
-
-      <StickyInfoBar
-        config={config}
-        room={room}
-        roomNumbers={roomNumbers}
-        onChangeRoom={setRoom}
-        adminView={adminView}
-        currentUser={currentUser}
-        activeRoomOrders={activeRoomOrders}
-        onJumpToMenu={() => setTab("menu")}
-      />
-
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
         {adminView ? (
           <main>
             <OwnerDashboard
@@ -369,28 +404,6 @@ export default function App() {
           </main>
         ) : (
           <div className="space-y-6">
-            <nav className="no-print grid grid-cols-4 gap-2 rounded-2xl border border-line bg-surface p-1.5 shadow-xs">
-              {[
-                { id: "menu", label: "Menu" },
-                { id: "rooms", label: "Rooms" },
-                { id: "wifi", label: "Wi-Fi" },
-                { id: "housekeeping", label: "Service" },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`min-h-[44px] cursor-pointer rounded-xl text-sm font-bold transition ${
-                    tab === t.id
-                      ? "bg-brand text-brand-ink shadow-xs"
-                      : "text-ink-muted hover:bg-surface-soft hover:text-ink"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </nav>
-
             <main>
               {tab === "menu" && (
                 <MenuTab
@@ -423,7 +436,7 @@ export default function App() {
               )}
             </main>
 
-            <VenueHighlights config={config} room={room} onGoTab={setTab} />
+            <VenueHighlights config={config} room={room} onGoTab={handleSwitchTab} />
           </div>
         )}
       </div>

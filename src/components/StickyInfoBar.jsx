@@ -72,8 +72,8 @@ export default function StickyInfoBar({
 
   return (
     <>
-      <div className="no-print sticky top-0 z-40 w-full border-b border-line bg-surface/95 backdrop-blur-md shadow-xs">
-        <div className="no-scrollbar mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-4 py-2.5 sm:px-6 lg:px-8">
+      <div className="w-full border-b border-line bg-surface/95 backdrop-blur-md">
+        <div className="no-scrollbar mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
           <div className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-surface-soft px-3 py-1.5 text-xs">
             <span className="h-2 w-2 rounded-full bg-mpesa" title="Wi-Fi Online" />
             <span className="font-bold text-ink">Wi-Fi:</span>
