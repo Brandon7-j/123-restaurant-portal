@@ -1,7 +1,8 @@
 {
+  "id": "./",
   "name": "123 Restaurant — Guest Portal",
   "short_name": "123 Portal",
-  "description": "Guest Wi-Fi, room service menu, suite bookings, and staff operations.",
+  "description": "Guest Wi-Fi, room service menu, suite bookings, concierge services, and staff operations.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,10 +10,22 @@
   "theme_color": "#2C1E16",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232C1E16'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' dominant-baseline='middle' fill='%23FAF8F5' font-family='Arial,sans-serif' font-weight='800' font-size='64'%3E123%3C/text%3E%3C/svg%3E",
+      "src": "./icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

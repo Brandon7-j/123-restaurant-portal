@@ -9,7 +9,7 @@ export default function QueuePanel({
   actionCount,
   onUpdateOrder,
   onDeleteOrder,
-  onUpdateRequestStatus,
+  onUpdateRequest,
   onDeleteRequest,
   onSimulateOrder,
   onOpenKot,
@@ -20,6 +20,7 @@ export default function QueuePanel({
   const [editingOrderId, setEditingOrderId] = useState("");
   const [orderDraft, setOrderDraft] = useState(null);
   const [confirmOrderDelId, setConfirmOrderDelId] = useState("");
+  const [confirmReqDelId, setConfirmReqDelId] = useState("");
 
   function startEditOrder(o) {
     setEditingOrderId(o.id);
@@ -62,8 +63,9 @@ export default function QueuePanel({
   });
 
   const filteredHk = requests.filter((r) => {
-    if (queueFilter === "active") return r.status !== "Done";
-    if (queueFilter === "done") return r.status === "Done";
+    const unpaidPaidSvc = Number(r.price || 0) > 0 && r.paymentStatus !== "Paid";
+    if (queueFilter === "active") return r.status !== "Done" || unpaidPaidSvc;
+    if (queueFilter === "done") return r.status === "Done" && !unpaidPaidSvc;
     return true;
   });
 
@@ -300,18 +302,27 @@ export default function QueuePanel({
                         </button>
 
                         {confirmOrderDelId === o.id ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteOrder(o.id);
-                              setConfirmOrderDelId("");
-                              onLogOwnerAction("Order Deleted", o.id);
-                              onNotify(`Deleted ${o.id}`);
-                            }}
-                            className="min-h-[38px] cursor-pointer rounded-xl bg-red-600 px-2.5 text-xs font-bold text-white"
-                          >
-                            Confirm
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteOrder(o.id);
+                                setConfirmOrderDelId("");
+                                onLogOwnerAction("Order Deleted", o.id);
+                                onNotify(`Deleted ${o.id}`);
+                              }}
+                              className="min-h-[38px] cursor-pointer rounded-xl bg-red-600 px-2.5 text-xs font-bold text-white"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmOrderDelId("")}
+                              className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs text-ink"
+                            >
+                              Cancel
+                            </button>
+                          </>
                         ) : (
                           <button
                             type="button"
@@ -361,6 +372,8 @@ export default function QueuePanel({
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             {filteredHk.map((r) => {
+              const fee = Number(r.price || 0);
+              const isPaidSvc = fee > 0;
               const nextHk =
                 r.status === "Pending"
                   ? "In Progress"
@@ -378,9 +391,15 @@ export default function QueuePanel({
                         Room {r.room}
                       </span>
                       <strong className="text-sm text-ink">{r.service}</strong>
-                      {Number(r.price || 0) > 0 && (
-                        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent">
-                          KES {Number(r.price).toLocaleString()}
+                      {isPaidSvc && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            r.paymentStatus === "Paid"
+                              ? "bg-mpesa/15 text-mpesa"
+                              : "bg-accent/15 text-accent"
+                          }`}
+                        >
+                          KES {fee.toLocaleString()} ({r.paymentStatus || "Unpaid"})
                         </span>
                       )}
                     </div>
@@ -388,12 +407,12 @@ export default function QueuePanel({
                   </div>
 
                   {isOwner ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {nextHk ? (
                         <button
                           type="button"
                           onClick={() => {
-                            onUpdateRequestStatus(r.id, nextHk);
+                            onUpdateRequest(r.id, { status: nextHk });
                             onLogOwnerAction("Service Request", `Room ${r.room} ${r.service} → ${nextHk}`);
                             onNotify(`Room ${r.room}: ${nextHk}`);
                           }}
@@ -404,17 +423,57 @@ export default function QueuePanel({
                       ) : (
                         <span className="text-xs font-bold text-mpesa">✓ Done</span>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDeleteRequest(r.id);
-                          onLogOwnerAction("Service Request Removed", `${r.id} (Room ${r.room})`);
-                          onNotify(`Removed ${r.id}`);
-                        }}
-                        className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-red-600"
-                      >
-                        Del
-                      </button>
+
+                      {isPaidSvc && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextPay = r.paymentStatus === "Paid" ? "Unpaid" : "Paid";
+                            onUpdateRequest(r.id, { paymentStatus: nextPay });
+                            onLogOwnerAction("Service Payment", `${r.id} → ${nextPay}`);
+                            onNotify(`${r.service} marked ${nextPay}`);
+                          }}
+                          className={`min-h-[38px] cursor-pointer rounded-xl px-3 text-xs font-bold ${
+                            r.paymentStatus === "Paid"
+                              ? "bg-mpesa text-white"
+                              : "border border-line bg-surface text-ink"
+                          }`}
+                        >
+                          {r.paymentStatus === "Paid" ? "Undo Paid" : "Verify Paid"}
+                        </button>
+                      )}
+
+                      {confirmReqDelId === r.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteRequest(r.id);
+                              setConfirmReqDelId("");
+                              onLogOwnerAction("Service Request Removed", `${r.id} (Room ${r.room})`);
+                              onNotify(`Removed ${r.id}`);
+                            }}
+                            className="min-h-[38px] cursor-pointer rounded-xl bg-red-600 px-2.5 text-xs font-bold text-white"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmReqDelId("")}
+                            className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs text-ink"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReqDelId(r.id)}
+                          className="min-h-[38px] cursor-pointer rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-red-600"
+                        >
+                          Del
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <span

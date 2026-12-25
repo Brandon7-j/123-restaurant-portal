@@ -387,8 +387,8 @@ export default function App() {
               onDeleteBooking={ownerOnly((id) =>
                 setBookings((prev) => prev.filter((b) => b.id !== id))
               )}
-              onUpdateRequestStatus={ownerOnly((id, status) =>
-                setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
+              onUpdateRequest={ownerOnly((id, patch) =>
+                setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
               )}
               onDeleteRequest={ownerOnly((id) =>
                 setRequests((prev) => prev.filter((r) => r.id !== id))

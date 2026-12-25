@@ -2,16 +2,41 @@ import { useEffect, useRef, useState } from "react";
 import { getPaymentSummary } from "../../data/demoStore";
 
 export default function KotPrintModal({ order, config, onClose }) {
-  const [slipType, setSlipType] = useState("receipt"); // "receipt" | "kot"
+  const [slipType, setSlipType] = useState("receipt");
+  const modalRef = useRef(null);
   const closeBtnRef = useRef(null);
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement;
     closeBtnRef.current?.focus();
-    function onKey(e) {
-      if (e.key === "Escape") onClose();
+
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previouslyFocused?.focus?.();
+    };
   }, [onClose]);
 
   function handlePrintSlip() {
@@ -34,6 +59,7 @@ export default function KotPrintModal({ order, config, onClose }) {
       onClick={onClose}
     >
       <div
+        ref={modalRef}
         className="w-full max-w-md space-y-4 rounded-3xl border border-line bg-surface p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -80,12 +106,9 @@ export default function KotPrintModal({ order, config, onClose }) {
           </button>
         </div>
 
-        {/* 80MM THERMAL SLIP PREVIEW & PRINT TARGET */}
         <div className="kot-print-target mx-auto w-full max-w-[300px] rounded-xl border border-dashed border-stone-400 bg-white p-4 font-mono text-xs text-stone-900">
           <div className="border-b border-dashed border-stone-400 pb-2 text-center">
-            <div className="text-sm font-extrabold uppercase tracking-wide">
-              {config.name}
-            </div>
+            <div className="text-sm font-extrabold uppercase tracking-wide">{config.name}</div>
             <div className="text-[11px] text-stone-600">{config.location}</div>
             <div className="mt-1 inline-block border border-stone-900 px-2 py-0.5 text-[11px] font-bold uppercase">
               {slipType === "kot" ? "KITCHEN ORDER TICKET" : "GUEST RECEIPT"}

@@ -33,7 +33,7 @@ export default function OwnerDashboard({
   onDeleteOrder,
   onUpdateBooking,
   onDeleteBooking,
-  onUpdateRequestStatus,
+  onUpdateRequest,
   onDeleteRequest,
   onAddMenuItem,
   onUpdateMenuItem,
@@ -100,10 +100,12 @@ export default function OwnerDashboard({
   );
   const paidSales =
     orders.filter((o) => o.paymentStatus === "Paid").reduce((s, o) => s + o.totalKes, 0) +
-    bookings.filter((b) => b.paymentStatus === "Paid").reduce((s, b) => s + b.totalKes, 0);
+    bookings.filter((b) => b.paymentStatus === "Paid").reduce((s, b) => s + b.totalKes, 0) +
+    requests.filter((r) => Number(r.price || 0) > 0 && r.paymentStatus === "Paid").reduce((s, r) => s + Number(r.price || 0), 0);
   const unpaidAmount =
     orders.filter((o) => o.paymentStatus !== "Paid").reduce((s, o) => s + o.totalKes, 0) +
-    unpaidBookings.reduce((s, b) => s + b.totalKes, 0);
+    unpaidBookings.reduce((s, b) => s + b.totalKes, 0) +
+    requests.filter((r) => Number(r.price || 0) > 0 && r.paymentStatus !== "Paid").reduce((s, r) => s + Number(r.price || 0), 0);
   const availableRooms = rooms.filter((r) => r.status === "Available").length;
   const activeDnd = Object.entries(dndRooms)
     .filter(([, v]) => v)
@@ -302,7 +304,7 @@ export default function OwnerDashboard({
             actionCount={actionCount}
             onUpdateOrder={onUpdateOrder}
             onDeleteOrder={onDeleteOrder}
-            onUpdateRequestStatus={onUpdateRequestStatus}
+            onUpdateRequest={onUpdateRequest}
             onDeleteRequest={onDeleteRequest}
             onSimulateOrder={onSimulateOrder}
             onOpenKot={setKotOrder}
@@ -359,6 +361,7 @@ export default function OwnerDashboard({
             config={config}
             orders={orders}
             bookings={bookings}
+            requests={requests}
             auditLog={auditLog}
             onLogOwnerAction={logOwnerAction}
             onNotify={notify}

@@ -26,6 +26,7 @@ export default function HousekeepingTab({
       room,
       service: activeService.label,
       price: Number(activeService.price || 0),
+      paymentStatus: Number(activeService.price || 0) > 0 ? "Unpaid" : "Complimentary",
       details: details.trim(),
       status: "Pending",
       createdDate: getNairobiDate(),

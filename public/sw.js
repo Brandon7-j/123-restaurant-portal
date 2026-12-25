@@ -1,5 +1,11 @@
-const CACHE_NAME = "r123-portal-v1";
-const SHELL_ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
+const CACHE_NAME = "r123-portal-v2";
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./icon-192.png",
+  "./icon-512.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

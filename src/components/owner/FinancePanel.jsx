@@ -11,11 +11,12 @@ export default function FinancePanel({
   config,
   orders,
   bookings,
+  requests = [],
   auditLog,
   onLogOwnerAction,
   onNotify,
 }) {
-  const [range, setRange] = useState("today"); // "today" | "all"
+  const [range, setRange] = useState("today");
   const todayEat = getNairobiDate(0);
 
   const scopedOrders =
@@ -26,25 +27,41 @@ export default function FinancePanel({
     range === "today"
       ? bookings.filter((b) => (b.createdDate || todayEat) === todayEat)
       : bookings;
+  const scopedPaidServices = (
+    range === "today"
+      ? requests.filter((r) => (r.createdDate || todayEat) === todayEat)
+      : requests
+  ).filter((r) => Number(r.price || 0) > 0);
 
   const paidOrders = scopedOrders.filter((o) => o.paymentStatus === "Paid");
   const paidBookings = scopedBookings.filter((b) => b.paymentStatus === "Paid");
+  const verifiedServices = scopedPaidServices.filter((r) => r.paymentStatus === "Paid");
+
   const totalPaid =
     paidOrders.reduce((s, o) => s + o.totalKes, 0) +
-    paidBookings.reduce((s, b) => s + b.totalKes, 0);
+    paidBookings.reduce((s, b) => s + b.totalKes, 0) +
+    verifiedServices.reduce((s, r) => s + Number(r.price || 0), 0);
+
   const totalPending =
     scopedOrders
       .filter((o) => o.paymentStatus !== "Paid")
       .reduce((s, o) => s + o.totalKes, 0) +
     scopedBookings
       .filter((b) => b.paymentStatus !== "Paid" && b.paymentStatus !== "Cancelled")
-      .reduce((s, b) => s + b.totalKes, 0);
+      .reduce((s, b) => s + b.totalKes, 0) +
+    scopedPaidServices
+      .filter((r) => r.paymentStatus !== "Paid")
+      .reduce((s, r) => s + Number(r.price || 0), 0);
 
   const revenueByMethod = [...paidOrders, ...paidBookings].reduce((acc, row) => {
     const key = row.paymentMethod || "Reception";
     acc[key] = (acc[key] || 0) + row.totalKes;
     return acc;
   }, {});
+  const serviceRevenue = verifiedServices.reduce((s, r) => s + Number(r.price || 0), 0);
+  if (serviceRevenue > 0) {
+    revenueByMethod["Guest Services"] = (revenueByMethod["Guest Services"] || 0) + serviceRevenue;
+  }
 
   function handleExportCsv() {
     const header = [
@@ -53,10 +70,10 @@ export default function FinancePanel({
       "Room",
       "Guest",
       "Phone",
-      "Items / Stay",
+      "Items / Stay / Service",
       "Payment Method",
       "Payment Status",
-      "Order Status",
+      "Fulfillment Status",
       "M-Pesa Code",
       "Amount (KES)",
       "Date (EAT)",
@@ -92,6 +109,21 @@ export default function FinancePanel({
         b.totalKes,
         b.createdDate || todayEat,
         b.createdAt,
+      ]),
+      ...scopedPaidServices.map((r) => [
+        "Guest Service",
+        r.id,
+        r.room,
+        `Room ${r.room} Guest`,
+        "",
+        `${r.service}${r.details ? ` (${r.details})` : ""}`,
+        "Guest Services",
+        r.paymentStatus || "Unpaid",
+        r.status,
+        "",
+        Number(r.price || 0),
+        r.createdDate || todayEat,
+        r.createdAt,
       ]),
     ];
 
@@ -143,7 +175,7 @@ export default function FinancePanel({
               onClick={handleExportCsv}
               className="min-h-[40px] cursor-pointer rounded-xl bg-brand px-4 text-xs font-bold text-brand-ink"
             >
-              Export CSV (with Items)
+              Export CSV (All Revenue)
             </button>
           </div>
         </div>
@@ -162,9 +194,9 @@ export default function FinancePanel({
             </div>
           </div>
           <div className="rounded-2xl border border-line bg-surface-soft p-4">
-            <div className="text-xs text-ink-muted">Food Orders</div>
+            <div className="text-xs text-ink-muted">Orders & Paid Services</div>
             <div className="mt-1 font-display text-xl font-extrabold tabular-nums text-ink">
-              {scopedOrders.length}
+              {scopedOrders.length + scopedPaidServices.length}
             </div>
           </div>
           <div className="rounded-2xl border border-line bg-surface-soft p-4">
@@ -175,7 +207,7 @@ export default function FinancePanel({
           </div>
         </div>
 
-        <h4 className="mt-5 text-sm font-bold text-ink">Confirmed Revenue by Payment Method</h4>
+        <h4 className="mt-5 text-sm font-bold text-ink">Confirmed Revenue by Channel</h4>
         {Object.keys(revenueByMethod).length === 0 ? (
           <p className="mt-2 text-sm text-ink-muted">
             No verified paid transactions in this date range yet.
