@@ -1,30 +1,62 @@
 import { useState } from "react";
 import { getPaymentSummary } from "../data/demoStore";
+import {
+  diffNights,
+  getNairobiDate,
+  getNairobiTime,
+  validateKenyanPhone,
+  validateMpesaCode,
+} from "../lib/dataService";
 
-export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
+export default function RoomsTab({
+  config,
+  rooms,
+  bookings,
+  onCreateBooking,
+  usedMpesaCodes = [],
+}) {
   const payment = config.payment || {};
   const paymentSummary = getPaymentSummary(payment);
+  const todayEat = getNairobiDate(0);
 
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [mpesaCode, setMpesaCode] = useState("");
-  const [checkIn, setCheckIn] = useState(() => new Date().toISOString().slice(0, 10));
-  const [checkOut, setCheckOut] = useState(() =>
-    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-  );
+  const [checkIn, setCheckIn] = useState(() => getNairobiDate(0));
+  const [checkOut, setCheckOut] = useState(() => getNairobiDate(1));
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
-  const nights = Math.max(
-    0,
-    Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)
-  );
+  const nights = diffNights(checkIn, checkOut);
 
   function handleBook(e) {
     e.preventDefault();
     if (!selectedRoom || nights < 1) {
       setFeedback({ type: "err", text: "Check-out date must be after check-in date." });
       return;
+    }
+    if (checkIn < todayEat) {
+      setFeedback({ type: "err", text: "Check-in date cannot be in the past." });
+      return;
+    }
+
+    const phoneCheck = validateKenyanPhone(phone);
+    if (!phoneCheck.ok) {
+      setFeedback({ type: "err", text: phoneCheck.error });
+      return;
+    }
+
+    let verifiedCode = "";
+    if (payment.mpesaEnabled) {
+      const mpesaCheck = validateMpesaCode(mpesaCode, {
+        required: false,
+        usedCodes: usedMpesaCodes,
+      });
+      if (!mpesaCheck.ok) {
+        setFeedback({ type: "err", text: mpesaCheck.error });
+        return;
+      }
+      verifiedCode = mpesaCheck.code;
     }
 
     const overlap = bookings.some(
@@ -42,7 +74,6 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
       return;
     }
 
-    const cleanCode = mpesaCode.trim().toUpperCase();
     const booking = {
       id: "BK-" + Math.floor(1000 + Math.random() * 9000),
       roomId: selectedRoom.id,
@@ -59,12 +90,10 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
           ? "M-Pesa Paybill"
           : "M-Pesa Till"
         : "Reception",
-      mpesaCode: payment.mpesaEnabled ? cleanCode : "",
-      paymentStatus:
-        payment.mpesaEnabled && cleanCode.length >= 6
-          ? "Pending Verification"
-          : "Unpaid",
-      createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      mpesaCode: verifiedCode,
+      paymentStatus: verifiedCode ? "Pending Verification" : "Unpaid",
+      createdDate: getNairobiDate(),
+      createdAt: getNairobiTime(),
     };
 
     onCreateBooking(booking);
@@ -87,7 +116,7 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
               Executive Suites & Guest Rooms
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Instant availability with built-in date-overlap protection
+              Instant availability with Nairobi local dates & double-booking protection
             </p>
           </div>
           <span className="inline-flex items-center rounded-full bg-mpesa/15 px-3.5 py-1.5 text-xs font-bold text-mpesa">
@@ -99,41 +128,58 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
           {rooms.map((r) => (
             <div
               key={r.id}
-              className="flex flex-col justify-between rounded-2xl border border-line bg-surface-soft/50 p-4 transition hover:shadow-md"
+              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface-soft/50 transition hover:shadow-md"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold text-ink">Room {r.roomNumber}</h3>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                      r.status === "Available"
-                        ? "bg-mpesa/15 text-mpesa"
-                        : "bg-accent/15 text-accent"
-                    }`}
-                  >
-                    {r.status}
-                  </span>
+              {r.imageUrl && (
+                <div className="aspect-[16/10] w-full overflow-hidden bg-surface-soft">
+                  <img
+                    src={r.imageUrl}
+                    alt={`Room ${r.roomNumber} ${r.type}`}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.parentElement.style.display = "none";
+                    }}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
-                <p className="mt-1 text-xs font-medium text-ink-muted">{r.type} Suite</p>
-              </div>
+              )}
 
-              <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+              <div className="flex flex-1 flex-col justify-between p-4">
                 <div>
-                  <span className="text-base font-extrabold tabular-nums text-ink">
-                    KES {Number(r.pricePerNight).toLocaleString()}
-                  </span>
-                  <span className="text-xs text-ink-muted"> / night</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-bold text-ink">Room {r.roomNumber}</h3>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        r.status === "Available"
+                          ? "bg-mpesa/15 text-mpesa"
+                          : "bg-accent/15 text-accent"
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-ink-muted">{r.type} Suite</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedRoom(r);
-                    setFeedback({ type: "", text: "" });
-                  }}
-                  className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-4 py-1.5 text-sm font-bold text-accent-ink transition hover:opacity-90"
-                >
-                  Book Room
-                </button>
+
+                <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+                  <div>
+                    <span className="text-base font-extrabold tabular-nums text-ink">
+                      KES {Number(r.pricePerNight).toLocaleString()}
+                    </span>
+                    <span className="text-xs text-ink-muted"> / night</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRoom(r);
+                      setFeedback({ type: "", text: "" });
+                    }}
+                    className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-4 py-1.5 text-sm font-bold text-accent-ink transition hover:opacity-90"
+                  >
+                    Book Room
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -142,6 +188,7 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
 
       {feedback.text && (
         <div
+          role="alert"
           className={`rounded-2xl px-4 py-3 text-sm font-semibold ${
             feedback.type === "ok"
               ? "bg-mpesa/15 text-mpesa"
@@ -162,9 +209,10 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
           </h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-ink-muted">
-              Check-In Date
+              Check-In Date (EAT)
               <input
                 type="date"
+                min={todayEat}
                 value={checkIn}
                 onChange={(e) => setCheckIn(e.target.value)}
                 required
@@ -172,9 +220,10 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
               />
             </label>
             <label className="block text-xs font-semibold text-ink-muted">
-              Check-Out Date
+              Check-Out Date (EAT)
               <input
                 type="date"
+                min={checkIn || todayEat}
                 value={checkOut}
                 onChange={(e) => setCheckOut(e.target.value)}
                 required
@@ -182,7 +231,7 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
               />
             </label>
             <label className="block text-xs font-semibold text-ink-muted">
-              Guest Full Name
+              Guest Full Name *
               <input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
@@ -192,8 +241,9 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
               />
             </label>
             <label className="block text-xs font-semibold text-ink-muted">
-              Phone Number
+              Kenyan Phone Number *
               <input
+                type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="0712345678"
@@ -205,16 +255,17 @@ export default function RoomsTab({ config, rooms, bookings, onCreateBooking }) {
 
           {payment.mpesaEnabled ? (
             <label className="block text-xs font-semibold text-ink-muted">
-              M-Pesa Deposit Code (Optional — {paymentSummary})
+              10-Char M-Pesa Deposit Code (Optional — {paymentSummary})
               <input
                 value={mpesaCode}
-                onChange={(e) => setMpesaCode(e.target.value)}
+                maxLength={10}
+                onChange={(e) => setMpesaCode(e.target.value.toUpperCase())}
                 placeholder={
                   payment.mpesaType === "paybill"
                     ? `Paybill ${payment.mpesaNumber}, Acc ${payment.mpesaAccountRef || selectedRoom.roomNumber}`
-                    : `Till ${payment.mpesaNumber} — enter confirmation code`
+                    : `Till ${payment.mpesaNumber} — e.g., SLK8X291QA`
                 }
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm uppercase text-ink"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-surface-soft px-3 font-mono text-sm uppercase text-ink"
               />
             </label>
           ) : (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QrBox from "./QrBox";
 import { formatKeWhatsApp, getPaymentSummary } from "../data/demoStore";
 
@@ -14,6 +14,9 @@ export default function StickyInfoBar({
 }) {
   const [copiedField, setCopiedField] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
+  const modalRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const prevFocusRef = useRef(null);
 
   const payment = config.payment || {};
   const waPhone = formatKeWhatsApp(config.whatsappPhone);
@@ -25,20 +28,52 @@ export default function StickyInfoBar({
     setTimeout(() => setCopiedField(""), 1800);
   }
 
+  function openQrModal() {
+    prevFocusRef.current = document.activeElement;
+    setQrOpen(true);
+  }
+
+  function closeQrModal() {
+    setQrOpen(false);
+    requestAnimationFrame(() => {
+      prevFocusRef.current?.focus?.();
+    });
+  }
+
   useEffect(() => {
     if (!qrOpen) return;
-    function onKey(e) {
-      if (e.key === "Escape") setQrOpen(false);
+    closeBtnRef.current?.focus();
+
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        closeQrModal();
+        return;
+      }
+      if (e.key === "Tab" && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [qrOpen]);
 
   return (
     <>
       <div className="no-print sticky top-0 z-40 w-full border-b border-line bg-surface/95 backdrop-blur-md shadow-xs">
         <div className="no-scrollbar mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-4 py-2.5 sm:px-6 lg:px-8">
-          {/* 1. INLINE WI-FI SSID + PASSWORD + COPY + QR */}
           <div className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-surface-soft px-3 py-1.5 text-xs">
             <span className="h-2 w-2 rounded-full bg-mpesa" title="Wi-Fi Online" />
             <span className="font-bold text-ink">Wi-Fi:</span>
@@ -48,6 +83,7 @@ export default function StickyInfoBar({
             <span className="font-mono font-bold text-ink">{config.wifiPass}</span>
             <button
               type="button"
+              aria-label="Copy guest Wi-Fi password"
               onClick={() => copyValue("wifi", config.wifiPass)}
               className="cursor-pointer rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-ink transition hover:opacity-90"
             >
@@ -55,14 +91,14 @@ export default function StickyInfoBar({
             </button>
             <button
               type="button"
-              onClick={() => setQrOpen(true)}
+              aria-label="Open Wi-Fi auto-join QR code"
+              onClick={openQrModal}
               className="cursor-pointer rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-bold text-ink transition hover:opacity-85"
             >
               QR
             </button>
           </div>
 
-          {/* 2. INLINE M-PESA / PAYMENT DETAIL + COPY */}
           <div className="inline-flex shrink-0 items-center gap-2 rounded-full border border-mpesa/30 bg-mpesa/10 px-3 py-1.5 text-xs">
             <span className="font-bold text-mpesa">
               {payment.mpesaEnabled
@@ -74,7 +110,10 @@ export default function StickyInfoBar({
             {payment.mpesaEnabled && (
               <button
                 type="button"
-                onClick={() => copyValue("mpesa", String(payment.mpesaNumber).replace(/\s+/g, ""))}
+                aria-label="Copy M-Pesa number"
+                onClick={() =>
+                  copyValue("mpesa", String(payment.mpesaNumber).replace(/\s+/g, ""))
+                }
                 className="cursor-pointer rounded-full bg-mpesa px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:opacity-90"
               >
                 {copiedField === "mpesa" ? "Copied!" : "Copy"}
@@ -82,13 +121,11 @@ export default function StickyInfoBar({
             )}
           </div>
 
-          {/* 3. HOURS INLINE */}
           <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-soft px-3 py-1.5 text-xs text-ink">
             <span className="font-semibold text-ink-muted">Open:</span>
             <span className="font-semibold">{config.openingHours}</span>
           </div>
 
-          {/* 4. GUEST ROOM QUICK SWITCHER OR STAFF ACCESS BADGE */}
           {!adminView ? (
             <label className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-brand px-3 py-1 text-xs font-bold text-brand-ink">
               <span>Room</span>
@@ -128,7 +165,6 @@ export default function StickyInfoBar({
             </span>
           )}
 
-          {/* 5. ACTIVE ROOM ORDER PILL */}
           {!adminView && activeRoomOrders > 0 && (
             <button
               type="button"
@@ -139,7 +175,6 @@ export default function StickyInfoBar({
             </button>
           )}
 
-          {/* 6. WHATSAPP CONCIERGE LINK */}
           {waPhone && (
             <a
               href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
@@ -155,26 +190,32 @@ export default function StickyInfoBar({
         </div>
       </div>
 
-      {/* WI-FI AUTO-JOIN QR MODAL */}
       {qrOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="wifi-qr-title"
           className="no-print fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setQrOpen(false)}
+          onClick={closeQrModal}
         >
           <div
+            ref={modalRef}
             className="w-full max-w-sm space-y-4 rounded-3xl border border-line bg-surface p-6 text-center shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div className="text-left">
-                <h3 className="text-lg font-bold text-ink">Scan to Join Wi-Fi</h3>
+                <h3 id="wifi-qr-title" className="text-lg font-bold text-ink">
+                  Scan to Join Wi-Fi
+                </h3>
                 <p className="text-xs text-ink-muted">
                   {config.name} • {config.wifiSpeed || "50 Mbps"}
                 </p>
               </div>
               <button
+                ref={closeBtnRef}
                 type="button"
-                onClick={() => setQrOpen(false)}
+                onClick={closeQrModal}
                 aria-label="Close Wi-Fi QR modal"
                 className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-line bg-surface-soft text-lg font-bold text-ink"
               >

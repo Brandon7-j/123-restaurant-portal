@@ -1,0 +1,289 @@
+import { useState } from "react";
+import { formatKeWhatsApp } from "../../data/demoStore";
+
+export default function QueuePanel({
+  config,
+  isOwner,
+  orders,
+  requests,
+  actionCount,
+  onUpdateOrder,
+  onUpdateRequestStatus,
+  onSimulateOrder,
+  onOpenKot,
+  onLogOwnerAction,
+  onNotify,
+}) {
+  const [queueFilter, setQueueFilter] = useState("active");
+
+  const filteredOrders = orders.filter((o) => {
+    if (queueFilter === "active") {
+      return o.orderStatus !== "Delivered" || o.paymentStatus !== "Paid";
+    }
+    if (queueFilter === "done") {
+      return o.orderStatus === "Delivered" && o.paymentStatus === "Paid";
+    }
+    return true;
+  });
+
+  const filteredHk = requests.filter((r) => {
+    if (queueFilter === "active") return r.status !== "Done";
+    if (queueFilter === "done") return r.status === "Done";
+    return true;
+  });
+
+  return (
+    <div className="no-print space-y-5">
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: "active", label: `Needs Action (${actionCount})` },
+          { id: "all", label: `All (${orders.length + requests.length})` },
+          { id: "done", label: "Completed" },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => setQueueFilter(f.id)}
+            className={`min-h-[38px] cursor-pointer rounded-full px-4 text-xs font-bold transition ${
+              queueFilter === f.id
+                ? "bg-brand text-brand-ink"
+                : "border border-line bg-surface text-ink-muted"
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-ink">Kitchen & Room-Service Orders</h3>
+        {filteredOrders.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-line bg-surface-soft/50 py-10 text-center">
+            <p className="text-sm text-ink-muted">No orders in this filter.</p>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSimulateOrder();
+                  onLogOwnerAction("Test Order Simulated", "Sample Room 104 order");
+                  onNotify("Sample order created");
+                }}
+                className="mt-3 min-h-[40px] cursor-pointer rounded-xl bg-accent px-4 text-xs font-bold text-accent-ink"
+              >
+                + Simulate Guest Order
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {filteredOrders.map((o) => {
+              const nextStatus =
+                o.orderStatus === "Pending"
+                  ? "Preparing"
+                  : o.orderStatus === "Preparing"
+                  ? "Delivered"
+                  : null;
+              const waPhone = formatKeWhatsApp(o.phone);
+              const waMsg = `Hello ${o.customerName}, your ${config.name} order ${o.id} (Room ${o.room}) status is: ${o.orderStatus}.`;
+
+              return (
+                <article
+                  key={o.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-surface-soft/60 p-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-lg bg-brand px-2.5 py-1 text-xs font-bold text-brand-ink">
+                          Room {o.room}
+                        </span>
+                        <strong className="text-sm text-ink">{o.id}</strong>
+                        <span className="text-xs text-ink-muted">• {o.createdAt}</span>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          o.orderStatus === "Delivered"
+                            ? "bg-mpesa/15 text-mpesa"
+                            : "bg-accent/15 text-accent"
+                        }`}
+                      >
+                        {o.orderStatus}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 rounded-xl border border-line bg-surface p-3 text-sm">
+                      {o.items.map((i, idx) => (
+                        <div key={idx} className="flex justify-between gap-2">
+                          <span className="text-ink">
+                            <strong>{i.qty}×</strong> {i.name}
+                          </span>
+                          <span className="tabular-nums text-xs text-ink-muted">
+                            KES {(i.qty * i.price).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {o.note && (
+                      <div className="rounded-xl bg-accent/10 px-3 py-2 text-xs font-medium text-accent">
+                        Note: “{o.note}”
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-ink-muted">
+                        {o.customerName} {o.phone ? `• ${o.phone}` : ""}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm tabular-nums text-ink">
+                          KES {o.totalKes.toLocaleString()}
+                        </strong>
+                        <span className="rounded-full bg-surface px-2.5 py-0.5 font-semibold text-ink-muted">
+                          {o.paymentMethod}: {o.paymentStatus}
+                        </span>
+                        {o.mpesaCode && (
+                          <span className="rounded-md border border-dashed border-mpesa px-2 py-0.5 font-mono font-bold text-mpesa">
+                            {o.mpesaCode}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                    {isOwner ? (
+                      <>
+                        {nextStatus ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateOrder(o.id, { orderStatus: nextStatus });
+                              onLogOwnerAction("Order Status", `${o.id} → ${nextStatus}`);
+                              onNotify(`${o.id} marked ${nextStatus}`);
+                            }}
+                            className="min-h-[40px] flex-1 cursor-pointer rounded-xl bg-accent px-3 text-xs font-bold text-accent-ink transition hover:opacity-90"
+                          >
+                            {nextStatus === "Preparing"
+                              ? "Accept & Prepare →"
+                              : "Mark Delivered ✓"}
+                          </button>
+                        ) : (
+                          <span className="px-2 text-xs font-bold text-mpesa">✓ Delivered</span>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextPay = o.paymentStatus === "Paid" ? "Unpaid" : "Paid";
+                            onUpdateOrder(o.id, { paymentStatus: nextPay });
+                            onLogOwnerAction("Order Payment", `${o.id} → ${nextPay}`);
+                            onNotify(`${o.id} marked ${nextPay}`);
+                          }}
+                          className={`min-h-[40px] cursor-pointer rounded-xl px-3 text-xs font-bold transition ${
+                            o.paymentStatus === "Paid"
+                              ? "bg-mpesa text-white"
+                              : "border border-line bg-surface text-ink"
+                          }`}
+                        >
+                          {o.paymentStatus === "Paid" ? "Undo Paid" : "Verify Paid"}
+                        </button>
+                      </>
+                    ) : (
+                      <span className="flex-1 text-xs font-semibold text-ink-muted">
+                        View only • Owner updates status
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenKot(o)}
+                      className="min-h-[40px] cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink hover:opacity-85"
+                    >
+                      Print KOT
+                    </button>
+
+                    {waPhone && (
+                      <a
+                        href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-[40px] items-center rounded-xl bg-mpesa px-3 text-xs font-bold text-white no-underline hover:opacity-90"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-ink">Housekeeping & Guest Requests</h3>
+        {filteredHk.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-muted">No housekeeping requests in this view.</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {filteredHk.map((r) => {
+              const nextHk =
+                r.status === "Pending"
+                  ? "In Progress"
+                  : r.status === "In Progress"
+                  ? "Done"
+                  : null;
+              return (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface-soft/60 p-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-lg bg-brand px-2 py-0.5 text-xs font-bold text-brand-ink">
+                        Room {r.room}
+                      </span>
+                      <strong className="text-sm text-ink">{r.service}</strong>
+                    </div>
+                    {r.details && <div className="mt-1 text-xs text-ink-muted">{r.details}</div>}
+                  </div>
+
+                  {isOwner ? (
+                    nextHk ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateRequestStatus(r.id, nextHk);
+                          onLogOwnerAction(
+                            "Housekeeping",
+                            `Room ${r.room} ${r.service} → ${nextHk}`
+                          );
+                          onNotify(`Room ${r.room}: ${nextHk}`);
+                        }}
+                        className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink"
+                      >
+                        {nextHk === "In Progress" ? "Dispatch →" : "Mark Done ✓"}
+                      </button>
+                    ) : (
+                      <span className="text-xs font-bold text-mpesa">✓ Done</span>
+                    )
+                  ) : (
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        r.status === "Done"
+                          ? "bg-mpesa/15 text-mpesa"
+                          : "bg-accent/15 text-accent"
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

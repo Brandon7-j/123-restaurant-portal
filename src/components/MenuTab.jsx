@@ -1,15 +1,29 @@
 import { useEffect, useState } from "react";
 import { getEnabledPaymentOptions, getPaymentSummary } from "../data/demoStore";
+import {
+  dataService,
+  getNairobiDate,
+  getNairobiTime,
+  validateKenyanPhone,
+  validateMpesaCode,
+} from "../lib/dataService";
 
 const CATEGORIES = ["All", "Breakfast", "Grill & Mains", "Drinks"];
 
-export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }) {
+export default function MenuTab({
+  config,
+  menu,
+  room,
+  onPlaceOrder,
+  roomOrders,
+  usedMpesaCodes = [],
+}) {
   const payment = config.payment || {};
   const paymentOptions = getEnabledPaymentOptions(payment, room);
   const paymentSummary = getPaymentSummary(payment);
 
   const [category, setCategory] = useState("All");
-  const [cart, setCart] = useState({});
+  const [cart, setCart] = useState(() => dataService.readCart(room));
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState(
@@ -18,14 +32,21 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
   const [mpesaCode, setMpesaCode] = useState("");
   const [note, setNote] = useState("");
   const [notice, setNotice] = useState("");
-  const [payErr, setPayErr] = useState("");
+  const [formErr, setFormErr] = useState("");
 
+  // Load room-specific persisted cart whenever guest switches rooms
   useEffect(() => {
-    if (!paymentOptions.length) return;
-    if (!paymentOptions.some((o) => o.value === paymentMethod)) {
-      setPaymentMethod(paymentOptions[0].value);
-    }
-  }, [paymentOptions, paymentMethod]);
+    setCart(dataService.readCart(room));
+  }, [room]);
+
+  // Persist cart changes keyed by room
+  useEffect(() => {
+    dataService.writeCart(room, cart);
+  }, [room, cart]);
+
+  const activePaymentMethod = paymentOptions.some((o) => o.value === paymentMethod)
+    ? paymentMethod
+    : paymentOptions[0]?.value || "Room Bill";
 
   function changeQty(id, delta) {
     setCart((prev) => {
@@ -49,35 +70,51 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
   const itemCount = cartLines.reduce((s, l) => s + l.qty, 0);
   const totalKes = cartLines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const selectedIsMpesa =
-    paymentMethod === "M-Pesa Till" || paymentMethod === "M-Pesa Paybill";
+    activePaymentMethod === "M-Pesa Till" || activePaymentMethod === "M-Pesa Paybill";
 
   function submitOrder(e, openWhatsApp = false) {
     if (e) e.preventDefault();
     if (!cartLines.length || !paymentOptions.length) return;
-    setPayErr("");
+    setFormErr("");
 
-    const cleanCode = mpesaCode.trim().toUpperCase();
-    if (selectedIsMpesa && payment.requireMpesaCode && cleanCode.length < 6) {
-      setPayErr("Please enter your M-Pesa confirmation code to complete this order.");
+    if (!customerName.trim()) {
+      setFormErr("Please enter your name so kitchen staff know who to deliver to.");
       return;
+    }
+
+    const phoneCheck = validateKenyanPhone(phone);
+    if (!phoneCheck.ok) {
+      setFormErr(phoneCheck.error);
+      return;
+    }
+
+    let verifiedCode = "";
+    if (selectedIsMpesa) {
+      const mpesaCheck = validateMpesaCode(mpesaCode, {
+        required: Boolean(payment.requireMpesaCode),
+        usedCodes: usedMpesaCodes,
+      });
+      if (!mpesaCheck.ok) {
+        setFormErr(mpesaCheck.error);
+        return;
+      }
+      verifiedCode = mpesaCheck.code;
     }
 
     const order = {
       id: "ORD-" + Math.floor(1000 + Math.random() * 9000),
       room,
-      customerName: customerName.trim() || `Room ${room} Guest`,
-      phone: phone.trim() || "Room Guest",
+      customerName: customerName.trim(),
+      phone: phone.trim(),
       items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
       totalKes,
-      paymentMethod,
-      mpesaCode: selectedIsMpesa ? cleanCode : "",
-      paymentStatus:
-        selectedIsMpesa && cleanCode.length >= 6
-          ? "Pending Verification"
-          : "Unpaid",
+      paymentMethod: activePaymentMethod,
+      mpesaCode: verifiedCode,
+      paymentStatus: verifiedCode ? "Pending Verification" : "Unpaid",
       orderStatus: "Pending",
       note: note.trim(),
-      createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdDate: getNairobiDate(),
+      createdAt: getNairobiTime(),
     };
 
     onPlaceOrder(order);
@@ -89,7 +126,7 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
 
     if (openWhatsApp) {
       const summary = order.items.map((i) => `${i.qty}x ${i.name}`).join(", ");
-      const msg = `Hello ${config.name}! Room/Table ${room} Order (${order.id}): ${summary}. Total: KES ${totalKes.toLocaleString()} via ${paymentMethod}.${order.mpesaCode ? ` M-Pesa: ${order.mpesaCode}.` : ""}${order.note ? ` Note: ${order.note}` : ""}`;
+      const msg = `Hello ${config.name}! Room/Table ${room} Order (${order.id}): ${summary}. Total: KES ${totalKes.toLocaleString()} via ${activePaymentMethod}.${order.mpesaCode ? ` M-Pesa: ${order.mpesaCode}.` : ""}${order.note ? ` Note: ${order.note}` : ""}`;
       window.open(
         `https://wa.me/${config.whatsappPhone}?text=${encodeURIComponent(msg)}`,
         "_blank"
@@ -105,9 +142,7 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
         <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-ink sm:text-2xl">
-                {config.name} Menu
-              </h2>
+              <h2 className="text-xl font-bold text-ink sm:text-2xl">{config.name} Menu</h2>
               <p className="mt-1 text-sm text-ink-muted">
                 Freshly prepared & delivered hot to Room / Table <strong>{room}</strong>
               </p>
@@ -140,70 +175,90 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
               return (
                 <article
                   key={item.id}
-                  className={`flex flex-col justify-between rounded-2xl border border-line bg-surface p-4 shadow-xs transition hover:shadow-md ${
+                  className={`flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface shadow-xs transition hover:shadow-md ${
                     !item.available ? "opacity-55" : ""
                   }`}
                 >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                        {item.category}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {item.popular && (
-                          <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
-                            Chef's Favorite
-                          </span>
-                        )}
-                        {!item.available && (
-                          <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-600">
-                            Sold Out
-                          </span>
-                        )}
-                      </div>
+                  {item.imageUrl && (
+                    <div className="aspect-[16/10] w-full overflow-hidden bg-surface-soft">
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.parentElement.style.display = "none";
+                        }}
+                        className="h-full w-full object-cover"
+                      />
                     </div>
+                  )}
 
-                    <h3 className="mt-2 text-base font-bold text-ink">{item.name}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">{item.desc}</p>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+                  <div className="flex flex-1 flex-col justify-between p-4">
                     <div>
-                      <div className="text-base font-extrabold tabular-nums text-ink">
-                        KES {Number(item.price).toLocaleString()}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                          {item.category}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {item.popular && (
+                            <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                              Chef's Favorite
+                            </span>
+                          )}
+                          {!item.available && (
+                            <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-600">
+                              Sold Out
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-ink-muted">~{item.prepMins} mins</div>
+
+                      <h3 className="mt-2 text-base font-bold text-ink">{item.name}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">{item.desc}</p>
                     </div>
 
-                    {!item.available ? null : qty > 0 ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => changeQty(item.id, -1)}
-                          className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl border border-line bg-surface-soft text-lg font-bold text-ink"
-                        >
-                          −
-                        </button>
-                        <span className="min-w-[22px] text-center text-sm font-bold tabular-nums">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => changeQty(item.id, 1)}
-                          className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl bg-accent text-lg font-bold text-accent-ink"
-                        >
-                          +
-                        </button>
+                    <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+                      <div>
+                        <div className="text-base font-extrabold tabular-nums text-ink">
+                          KES {Number(item.price).toLocaleString()}
+                        </div>
+                        <div className="text-[11px] text-ink-muted">~{item.prepMins} mins</div>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => changeQty(item.id, 1)}
-                        className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-4 py-1.5 text-sm font-bold text-accent-ink shadow-xs transition hover:opacity-90 active:scale-95"
-                      >
-                        + Add
-                      </button>
-                    )}
+
+                      {!item.available ? null : qty > 0 ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            aria-label={`Remove one ${item.name}`}
+                            onClick={() => changeQty(item.id, -1)}
+                            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl border border-line bg-surface-soft text-lg font-bold text-ink"
+                          >
+                            −
+                          </button>
+                          <span className="min-w-[22px] text-center text-sm font-bold tabular-nums">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Add one more ${item.name}`}
+                            onClick={() => changeQty(item.id, 1)}
+                            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl bg-accent text-lg font-bold text-accent-ink"
+                          >
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Add ${item.name} to tray`}
+                          onClick={() => changeQty(item.id, 1)}
+                          className="min-h-[38px] cursor-pointer rounded-xl bg-accent px-4 py-1.5 text-sm font-bold text-accent-ink shadow-xs transition hover:opacity-90 active:scale-95"
+                        >
+                          + Add
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
@@ -267,7 +322,7 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
             <div className="mt-4 rounded-2xl border border-dashed border-line bg-surface-soft/60 px-4 py-8 text-center">
               <p className="text-sm font-medium text-ink-muted">Your order tray is empty.</p>
               <p className="mt-1 text-xs text-ink-muted">
-                Tap <strong>+ Add</strong> on any breakfast, grill, or drink item to begin.
+                Your selection saves automatically even if your screen locks.
               </p>
             </div>
           ) : (
@@ -287,21 +342,30 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
 
               <div className="space-y-3">
                 <label className="block text-xs font-semibold text-ink-muted">
-                  Guest Name
+                  Guest Name *
                   <input
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      setFormErr("");
+                    }}
                     placeholder="e.g., Mary Wanjiku"
+                    required
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink focus:border-accent focus:outline-none"
                   />
                 </label>
 
                 <label className="block text-xs font-semibold text-ink-muted">
-                  Phone Number
+                  Kenyan Phone Number *
                   <input
+                    type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0712345678"
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      setFormErr("");
+                    }}
+                    placeholder="0712345678 or 0112345678"
+                    required
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink focus:border-accent focus:outline-none"
                   />
                 </label>
@@ -309,10 +373,10 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
                 <label className="block text-xs font-semibold text-ink-muted">
                   Payment Method
                   <select
-                    value={paymentMethod}
+                    value={activePaymentMethod}
                     onChange={(e) => {
                       setPaymentMethod(e.target.value);
-                      setPayErr("");
+                      setFormErr("");
                     }}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink focus:border-accent focus:outline-none"
                   >
@@ -351,15 +415,16 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
                     )}
 
                     <label className="block font-semibold text-ink-muted">
-                      M-Pesa Code ({payment.requireMpesaCode ? "Required" : "Optional"})
+                      10-Char M-Pesa Code ({payment.requireMpesaCode ? "Required" : "Optional"})
                       <input
                         value={mpesaCode}
+                        maxLength={10}
                         onChange={(e) => {
-                          setMpesaCode(e.target.value);
-                          setPayErr("");
+                          setMpesaCode(e.target.value.toUpperCase());
+                          setFormErr("");
                         }}
                         placeholder="e.g., SLK8X291QA"
-                        className="mt-1 min-h-[40px] w-full rounded-lg border border-line bg-surface px-3 text-sm uppercase text-ink focus:border-mpesa focus:outline-none"
+                        className="mt-1 min-h-[40px] w-full rounded-lg border border-line bg-surface px-3 font-mono text-sm uppercase text-ink focus:border-mpesa focus:outline-none"
                       />
                     </label>
                   </div>
@@ -376,7 +441,11 @@ export default function MenuTab({ config, menu, room, onPlaceOrder, roomOrders }
                 </label>
               </div>
 
-              {payErr && <p className="text-xs font-semibold text-red-600">{payErr}</p>}
+              {formErr && (
+                <p role="alert" className="text-xs font-semibold text-red-600">
+                  {formErr}
+                </p>
+              )}
 
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <span className="text-xs font-semibold text-ink-muted">Total Payable</span>

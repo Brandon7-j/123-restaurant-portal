@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CONFIG,
   DEFAULT_MENU,
@@ -7,10 +7,12 @@ import {
   RESTAURANT_THEMES,
   STORAGE_KEYS,
   getPaymentSummary,
+  hydrateImages,
   loadStored,
   mergeConfig,
   saveStored,
 } from "./data/demoStore";
+import { dataService, getNairobiDate, getNairobiTime } from "./lib/dataService";
 import { playOrderChime } from "./lib/sound";
 import StickyInfoBar from "./components/StickyInfoBar";
 import VenueHighlights from "./components/VenueHighlights";
@@ -31,6 +33,10 @@ function isAdminHash() {
   return window.location.hash.startsWith("#/admin");
 }
 
+function hasNewId(prevSet, nextList) {
+  return Array.isArray(nextList) && nextList.some((item) => item?.id && !prevSet.has(item.id));
+}
+
 export default function App() {
   const [room, setRoom] = useState(readRoomParam);
   const [adminView, setAdminView] = useState(isAdminHash);
@@ -40,8 +46,12 @@ export default function App() {
   const [config, setConfig] = useState(() =>
     mergeConfig(loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG))
   );
-  const [menu, setMenu] = useState(() => loadStored(STORAGE_KEYS.menu, DEFAULT_MENU));
-  const [rooms, setRooms] = useState(() => loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS));
+  const [menu, setMenu] = useState(() =>
+    hydrateImages(loadStored(STORAGE_KEYS.menu, DEFAULT_MENU), DEFAULT_MENU)
+  );
+  const [rooms, setRooms] = useState(() =>
+    hydrateImages(loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS), DEFAULT_ROOMS)
+  );
   const [orders, setOrders] = useState(() => loadStored(STORAGE_KEYS.orders, []));
   const [bookings, setBookings] = useState(() => loadStored(STORAGE_KEYS.bookings, []));
   const [requests, setRequests] = useState(() => loadStored(STORAGE_KEYS.requests, []));
@@ -58,6 +68,11 @@ export default function App() {
     }
   });
 
+  // Track known IDs so cross-tab storage chime ONLY rings on genuinely new submissions
+  const seenOrderIds = useRef(new Set(orders.map((o) => o.id)));
+  const seenBookingIds = useRef(new Set(bookings.map((b) => b.id)));
+  const seenRequestIds = useRef(new Set(requests.map((r) => r.id)));
+
   const currentUser =
     staffAccounts.find((s) => s.id === activeStaffId && s.active) || null;
   const isOwnerSession = currentUser?.role === "owner";
@@ -66,7 +81,9 @@ export default function App() {
     try {
       if (activeStaffId) sessionStorage.setItem(SESSION_KEY, activeStaffId);
       else sessionStorage.removeItem(SESSION_KEY);
-    } catch {}
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
   }, [activeStaffId]);
 
   useEffect(() => {
@@ -80,9 +97,18 @@ export default function App() {
 
   useEffect(() => saveStored(STORAGE_KEYS.menu, menu), [menu]);
   useEffect(() => saveStored(STORAGE_KEYS.rooms, rooms), [rooms]);
-  useEffect(() => saveStored(STORAGE_KEYS.orders, orders), [orders]);
-  useEffect(() => saveStored(STORAGE_KEYS.bookings, bookings), [bookings]);
-  useEffect(() => saveStored(STORAGE_KEYS.requests, requests), [requests]);
+  useEffect(() => {
+    seenOrderIds.current = new Set(orders.map((o) => o.id));
+    saveStored(STORAGE_KEYS.orders, orders);
+  }, [orders]);
+  useEffect(() => {
+    seenBookingIds.current = new Set(bookings.map((b) => b.id));
+    saveStored(STORAGE_KEYS.bookings, bookings);
+  }, [bookings]);
+  useEffect(() => {
+    seenRequestIds.current = new Set(requests.map((r) => r.id));
+    saveStored(STORAGE_KEYS.requests, requests);
+  }, [requests]);
   useEffect(() => saveStored(STORAGE_KEYS.dnd, dndRooms), [dndRooms]);
   useEffect(() => saveStored(STORAGE_KEYS.staff, staffAccounts), [staffAccounts]);
   useEffect(() => saveStored(STORAGE_KEYS.audit, auditLog), [auditLog]);
@@ -93,25 +119,31 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Cross-tab live sync (Guest <-> Reception Staff <-> Owner)
   useEffect(() => {
     function onStorage(e) {
       if (e.key === STORAGE_KEYS.config) {
         setConfig(mergeConfig(loadStored(STORAGE_KEYS.config, DEFAULT_CONFIG)));
       }
-      if (e.key === STORAGE_KEYS.menu) setMenu(loadStored(STORAGE_KEYS.menu, DEFAULT_MENU));
-      if (e.key === STORAGE_KEYS.rooms) setRooms(loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS));
+      if (e.key === STORAGE_KEYS.menu) {
+        setMenu(hydrateImages(loadStored(STORAGE_KEYS.menu, DEFAULT_MENU), DEFAULT_MENU));
+      }
+      if (e.key === STORAGE_KEYS.rooms) {
+        setRooms(hydrateImages(loadStored(STORAGE_KEYS.rooms, DEFAULT_ROOMS), DEFAULT_ROOMS));
+      }
       if (e.key === STORAGE_KEYS.orders) {
-        setOrders(loadStored(STORAGE_KEYS.orders, []));
-        playOrderChime();
+        const next = loadStored(STORAGE_KEYS.orders, []);
+        if (hasNewId(seenOrderIds.current, next)) playOrderChime();
+        setOrders(next);
       }
       if (e.key === STORAGE_KEYS.bookings) {
-        setBookings(loadStored(STORAGE_KEYS.bookings, []));
-        playOrderChime();
+        const next = loadStored(STORAGE_KEYS.bookings, []);
+        if (hasNewId(seenBookingIds.current, next)) playOrderChime();
+        setBookings(next);
       }
       if (e.key === STORAGE_KEYS.requests) {
-        setRequests(loadStored(STORAGE_KEYS.requests, []));
-        playOrderChime();
+        const next = loadStored(STORAGE_KEYS.requests, []);
+        if (hasNewId(seenRequestIds.current, next)) playOrderChime();
+        setRequests(next);
       }
       if (e.key === STORAGE_KEYS.dnd) setDndRooms(loadStored(STORAGE_KEYS.dnd, {}));
       if (e.key === STORAGE_KEYS.staff) {
@@ -123,7 +155,6 @@ export default function App() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Defense-in-depth wrapper: blocks Staff Portal writes unless signed in as Owner
   function ownerOnly(fn) {
     return (...args) => {
       if (!isOwnerSession) return;
@@ -131,7 +162,6 @@ export default function App() {
     };
   }
 
-  // Public Guest submission handlers (used only in Guest View)
   function handlePlaceOrder(order) {
     setOrders((prev) => [order, ...prev]);
     playOrderChime();
@@ -143,7 +173,8 @@ export default function App() {
   }
 
   function handleCreateRequest(req) {
-    setRequests((prev) => [req, ...prev]);
+    const stamped = { ...req, createdDate: req.createdDate || getNairobiDate() };
+    setRequests((prev) => [stamped, ...prev]);
     playOrderChime();
   }
 
@@ -151,7 +182,7 @@ export default function App() {
     const stamped = {
       id: "LOG-" + Date.now() + Math.floor(Math.random() * 100),
       ...entry,
-      at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      at: getNairobiTime(),
     };
     setAuditLog((prev) => [stamped, ...prev].slice(0, 100));
   }
@@ -167,6 +198,9 @@ export default function App() {
       : p.cashEnabled
       ? "Cash"
       : "Card / PDQ";
+    const uniqueDemoCode = p.mpesaEnabled
+      ? "SLK" + Math.floor(1000000 + Math.random() * 9000000)
+      : "";
 
     handlePlaceOrder({
       id: "ORD-" + Math.floor(1000 + Math.random() * 9000),
@@ -179,16 +213,30 @@ export default function App() {
       ],
       totalKes: 1350,
       paymentMethod: method,
-      mpesaCode: p.mpesaEnabled ? "SLK9DEMO21" : "",
-      paymentStatus: p.mpesaEnabled ? "Pending Verification" : "Unpaid",
+      mpesaCode: uniqueDemoCode,
+      paymentStatus: uniqueDemoCode ? "Pending Verification" : "Unpaid",
       orderStatus: "Pending",
       note: "Extra kachumbari please",
-      createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdDate: getNairobiDate(),
+      createdAt: getNairobiTime(),
     });
   }
 
+  function handleImportPreset(preset) {
+    if (!preset || typeof preset !== "object") return;
+    if (preset.config && typeof preset.config === "object") {
+      setConfig(mergeConfig(preset.config));
+    }
+    if (Array.isArray(preset.menu) && preset.menu.length > 0) {
+      setMenu(hydrateImages(preset.menu, DEFAULT_MENU));
+    }
+    if (Array.isArray(preset.rooms) && preset.rooms.length > 0) {
+      setRooms(hydrateImages(preset.rooms, DEFAULT_ROOMS));
+    }
+  }
+
   function handleResetDemo() {
-    Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+    dataService.clearKeys(Object.values(STORAGE_KEYS));
     setConfig(DEFAULT_CONFIG);
     setMenu(DEFAULT_MENU);
     setRooms(DEFAULT_ROOMS);
@@ -200,6 +248,13 @@ export default function App() {
     setAuditLog([]);
   }
 
+  const usedMpesaCodes = useMemo(() => {
+    return [
+      ...orders.map((o) => o.mpesaCode),
+      ...bookings.filter((b) => b.paymentStatus !== "Cancelled").map((b) => b.mpesaCode),
+    ].filter(Boolean);
+  }, [orders, bookings]);
+
   const roomNumbers = rooms.map((r) => r.roomNumber);
   const pendingCount =
     orders.filter((o) => o.orderStatus !== "Delivered").length +
@@ -210,7 +265,6 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas text-ink">
-      {/* FULL-BLEED BRAND HEADER (scrolls out of view so StickyInfoBar takes over) */}
       <header className="no-print w-full bg-brand text-brand-ink">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
@@ -241,7 +295,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* STICKY INLINE DETAIL BAR (WI-FI, QR, M-PESA, HOURS, ROOM/ROLE & WHATSAPP) */}
       <StickyInfoBar
         config={config}
         room={room}
@@ -310,6 +363,7 @@ export default function App() {
               onUpdateStaffAccounts={ownerOnly(setStaffAccounts)}
               onAddAudit={ownerOnly(handleAddAudit)}
               onSimulateOrder={ownerOnly(handleSimulateOrder)}
+              onImportPreset={ownerOnly(handleImportPreset)}
               onResetDemo={ownerOnly(handleResetDemo)}
             />
           </main>
@@ -345,6 +399,7 @@ export default function App() {
                   room={room}
                   onPlaceOrder={handlePlaceOrder}
                   roomOrders={orders.filter((o) => o.room === room)}
+                  usedMpesaCodes={usedMpesaCodes}
                 />
               )}
               {tab === "rooms" && (
@@ -353,6 +408,7 @@ export default function App() {
                   rooms={rooms}
                   bookings={bookings}
                   onCreateBooking={handleCreateBooking}
+                  usedMpesaCodes={usedMpesaCodes}
                 />
               )}
               {tab === "wifi" && <WifiTab config={config} room={room} />}

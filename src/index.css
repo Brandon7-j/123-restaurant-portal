@@ -203,18 +203,61 @@
 }
 
 @media print {
+  html,
   body {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
     background-image: none !important;
     color: #000000 !important;
   }
+
   .no-print {
     display: none !important;
   }
-  .printable-qr-section {
+
+  /* Mode A: 80mm Thermal KOT / Guest Receipt */
+  body[data-print-mode="kot"] .app-shell-print-hide {
+    display: none !important;
+  }
+  body[data-print-mode="kot"] .kot-print-backdrop {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  body[data-print-mode="kot"] .kot-print-target {
+    width: 72mm !important;
+    max-width: 72mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11px !important;
+  }
+
+  /* Mode B: Single or Bulk A4 Room QR Tent Cards */
+  body[data-print-mode="qr"] .printable-qr-section {
     border: none !important;
     box-shadow: none !important;
     background: #ffffff !important;
     padding: 0 !important;
+  }
+  body[data-print-mode="qr"] .qr-bulk-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10mm !important;
+  }
+  body[data-print-mode="qr"] .qr-tent-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    box-shadow: none !important;
+    margin: 0 auto !important;
   }
 }

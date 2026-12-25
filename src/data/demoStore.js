@@ -1,3 +1,5 @@
+import { dataService, normalizeKenyanPhone } from "../lib/dataService";
+
 export const STORAGE_KEYS = {
   config: "r123_demo_config_v4",
   menu: "r123_demo_menu_v4",
@@ -40,7 +42,7 @@ export const DEFAULT_CONFIG = {
   whatsappPhone: "254700000000",
   payment: {
     mpesaEnabled: true,
-    mpesaType: "till", // "till" | "paybill"
+    mpesaType: "till",
     mpesaNumber: "514 820",
     mpesaAccountName: "123 RESTAURANT",
     mpesaAccountRef: "Room # or Guest Name",
@@ -80,6 +82,7 @@ export const DEFAULT_MENU = [
     prepMins: 15,
     available: true,
     popular: true,
+    imageUrl: "https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "bf-2",
@@ -90,6 +93,7 @@ export const DEFAULT_MENU = [
     prepMins: 10,
     available: true,
     popular: false,
+    imageUrl: "https://images.unsplash.com/photo-1571934811356-5cc061b6821f?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "bf-3",
@@ -100,6 +104,7 @@ export const DEFAULT_MENU = [
     prepMins: 15,
     available: true,
     popular: false,
+    imageUrl: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "gm-1",
@@ -110,6 +115,7 @@ export const DEFAULT_MENU = [
     prepMins: 25,
     available: true,
     popular: true,
+    imageUrl: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "gm-2",
@@ -120,6 +126,7 @@ export const DEFAULT_MENU = [
     prepMins: 20,
     available: true,
     popular: true,
+    imageUrl: "https://images.unsplash.com/photo-1558030006-450675393462?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "gm-3",
@@ -130,6 +137,7 @@ export const DEFAULT_MENU = [
     prepMins: 20,
     available: true,
     popular: false,
+    imageUrl: "https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "dr-1",
@@ -140,6 +148,7 @@ export const DEFAULT_MENU = [
     prepMins: 5,
     available: true,
     popular: false,
+    imageUrl: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "dr-2",
@@ -150,6 +159,7 @@ export const DEFAULT_MENU = [
     prepMins: 5,
     available: true,
     popular: true,
+    imageUrl: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=640&q=75",
   },
   {
     id: "dr-3",
@@ -160,16 +170,59 @@ export const DEFAULT_MENU = [
     prepMins: 3,
     available: true,
     popular: false,
+    imageUrl: "https://images.unsplash.com/photo-1564419320461-6870880221ad?auto=format&fit=crop&w=640&q=75",
   },
 ];
 
 export const DEFAULT_ROOMS = [
-  { id: "rm-101", roomNumber: "101", type: "Single", pricePerNight: 2500, status: "Available" },
-  { id: "rm-102", roomNumber: "102", type: "Single", pricePerNight: 2500, status: "Available" },
-  { id: "rm-103", roomNumber: "103", type: "Double", pricePerNight: 3800, status: "Available" },
-  { id: "rm-104", roomNumber: "104", type: "Double", pricePerNight: 3800, status: "Available" },
-  { id: "rm-201", roomNumber: "201", type: "Double", pricePerNight: 4000, status: "Occupied" },
-  { id: "rm-vip1", roomNumber: "VIP-1", type: "VIP Suite", pricePerNight: 6500, status: "Available" },
+  {
+    id: "rm-101",
+    roomNumber: "101",
+    type: "Single",
+    pricePerNight: 2500,
+    status: "Available",
+    imageUrl: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "rm-102",
+    roomNumber: "102",
+    type: "Single",
+    pricePerNight: 2500,
+    status: "Available",
+    imageUrl: "https://images.unsplash.com/photo-1595576508898-0ad5c879a061?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "rm-103",
+    roomNumber: "103",
+    type: "Double",
+    pricePerNight: 3800,
+    status: "Available",
+    imageUrl: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "rm-104",
+    roomNumber: "104",
+    type: "Double",
+    pricePerNight: 3800,
+    status: "Available",
+    imageUrl: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "rm-201",
+    roomNumber: "201",
+    type: "Double",
+    pricePerNight: 4000,
+    status: "Occupied",
+    imageUrl: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=640&q=75",
+  },
+  {
+    id: "rm-vip1",
+    roomNumber: "VIP-1",
+    type: "VIP Suite",
+    pricePerNight: 6500,
+    status: "Available",
+    imageUrl: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=640&q=75",
+  },
 ];
 
 export const HOUSEKEEPING_OPTIONS = [
@@ -181,12 +234,7 @@ export const HOUSEKEEPING_OPTIONS = [
   { id: "wakeup", icon: "⏰", label: "Morning Wake-Up Call", eta: "Scheduled" },
 ];
 
-export function formatKeWhatsApp(rawPhone) {
-  const digits = String(rawPhone || "").replace(/\D/g, "");
-  if (/^0[17]\d{8}$/.test(digits)) return "254" + digits.slice(1);
-  if (/^254[17]\d{8}$/.test(digits)) return digits;
-  return "";
-}
+export const formatKeWhatsApp = normalizeKenyanPhone;
 
 export function mergeConfig(raw) {
   const safe = raw && typeof raw === "object" ? raw : {};
@@ -198,6 +246,16 @@ export function mergeConfig(raw) {
       ...(safe.payment && typeof safe.payment === "object" ? safe.payment : {}),
     },
   };
+}
+
+export function hydrateImages(storedList, defaults) {
+  if (!Array.isArray(storedList)) return defaults;
+  const defaultById = new Map(defaults.map((d) => [d.id, d]));
+  return storedList.map((item) => {
+    if (item.imageUrl !== undefined) return item;
+    const fallback = defaultById.get(item.id);
+    return fallback?.imageUrl ? { ...item, imageUrl: fallback.imageUrl } : item;
+  });
 }
 
 export function getPaymentSummary(payment) {
@@ -236,33 +294,18 @@ export function getEnabledPaymentOptions(payment, room) {
     });
   }
   if (p.cashEnabled) {
-    list.push({
-      value: "Cash",
-      label: "Cash on Delivery",
-      isMpesa: false,
-    });
+    list.push({ value: "Cash", label: "Cash on Delivery", isMpesa: false });
   }
   if (p.cardEnabled) {
-    list.push({
-      value: "Card / PDQ",
-      label: "Card / PDQ Machine on Delivery",
-      isMpesa: false,
-    });
+    list.push({ value: "Card / PDQ", label: "Card / PDQ Machine on Delivery", isMpesa: false });
   }
   return list;
 }
 
 export function loadStored(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
+  return dataService.read(key, fallback);
 }
 
 export function saveStored(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+  dataService.write(key, value);
 }
