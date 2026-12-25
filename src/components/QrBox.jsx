@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
-export default function QrBox({ value, size = 180, caption = "" }) {
+export default function QrBox({ value, size = 185, caption = "" }) {
   const [src, setSrc] = useState("");
 
   useEffect(() => {
@@ -9,7 +9,7 @@ export default function QrBox({ value, size = 180, caption = "" }) {
     QRCode.toDataURL(value || "https://123restaurant.local", {
       width: size,
       margin: 2,
-      color: { dark: "#0f172a", light: "#ffffff" },
+      color: { dark: "#1C1917", light: "#FFFFFF" },
     })
       .then((url) => {
         if (active) setSrc(url);
@@ -21,13 +21,18 @@ export default function QrBox({ value, size = 180, caption = "" }) {
   }, [value, size]);
 
   return (
-    <div className="qr-box">
+    <div className="inline-flex flex-col items-center rounded-2xl border border-line bg-white p-3.5 text-stone-900 shadow-sm">
       {src ? (
-        <img src={src} alt={caption || "QR Code"} width={size} height={size} />
+        <img src={src} alt={caption || "QR Code"} width={size} height={size} className="rounded-lg" />
       ) : (
-        <div className="qr-loading">Generating QR...</div>
+        <div
+          style={{ width: size, height: size }}
+          className="grid place-items-center text-xs text-stone-500"
+        >
+          Generating QR...
+        </div>
       )}
-      {caption && <p className="qr-caption">{caption}</p>}
+      {caption && <p className="mt-2 text-center text-xs font-semibold text-stone-700">{caption}</p>}
     </div>
   );
 }
