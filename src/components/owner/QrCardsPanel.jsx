@@ -38,7 +38,7 @@ export default function QrCardsPanel({ config, rooms, onNotify }) {
   const [mode, setMode] = useState("single"); // "single" | "bulk"
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  const baseUrl = `${window.location.origin}${window.location.pathname.replace(/admin\.html$/i, "")}`;
   const singleUrl = `${baseUrl}?room=${encodeURIComponent(qrRoom.trim() || "101")}`;
 
   function handlePrintQr() {

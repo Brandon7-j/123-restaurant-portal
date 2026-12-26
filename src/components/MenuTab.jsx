@@ -106,7 +106,7 @@ export default function MenuTab({
       room,
       customerName: customerName.trim(),
       phone: phone.trim(),
-      items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
+      items: cartLines.map((l) => ({ id: l.id, name: l.name, qty: l.qty, price: l.price })),
       totalKes,
       paymentMethod: activePaymentMethod,
       mpesaCode: verifiedCode,
